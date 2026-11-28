@@ -152,6 +152,8 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
   const [reload, setReload] = useState(0);
   const [editDayKey, setEditDayKey] = useState(null);
   const [draftItems, setDraftItems] = useState([]);
+  const [draftBudgetAdjustments, setDraftBudgetAdjustments] = useState({});
+  const [draftDeleteDialog, setDraftDeleteDialog] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const nextDraftKey = useRef(1);
@@ -213,6 +215,8 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
   function beginEditDay(dayKey, events) {
     if (editDayKey !== null || saving) return;
     setEditDayKey(dayKey);
+    setDraftBudgetAdjustments({});
+    setDraftDeleteDialog(null);
     setDraftItems(events.map((activity) => ({
       ...editFields(activity),
       id: activity.id,
@@ -225,6 +229,8 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
     if (saving) return;
     setEditDayKey(null);
     setDraftItems([]);
+    setDraftBudgetAdjustments({});
+    setDraftDeleteDialog(null);
     setSaveError("");
   }
 
@@ -250,10 +256,40 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
     setSaveError("");
   }
 
-  function removeDraft(clientKey) {
-    setDraftItems((current) => current.filter((item) => item.clientKey !== clientKey));
-    setSaveError("");
-  }
+  function removeDraft(clientKey, adjustBudget) {
+    const draft = draftItems.find(
+      (item) => item.clientKey === clientKey
+    );
+
+    if (!draft) return;
+
+    const activity = activities.find(
+      (item) => item.id === draft.id
+    );
+
+    if (
+      activity &&
+      Number(activity.budgetAmountAdded) > 0 &&
+      adjustBudget === undefined
+    ) {
+      setDraftDeleteDialog({ clientKey, activity });
+      return;
+    }
+
+    if (activity) {
+      setDraftBudgetAdjustments((current) => ({
+        ...current,
+        [activity.id]: adjustBudget === true,
+      }));
+    }
+
+  setDraftItems((current) =>
+    current.filter((item) => item.clientKey !== clientKey)
+  );
+
+  setDraftDeleteDialog(null);
+  setSaveError("");
+}
 
   async function saveDay(event) {
     event.preventDefault();
@@ -302,12 +338,16 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
       }
 
       for (const id of deletedIds) {
-        await deleteItineraryActivity(trip.id, id);
+        await deleteItineraryActivity(trip.id, id, {
+          adjustBudget: draftBudgetAdjustments[id] === true,
+        });
         setActivities((current) => current.filter((item) => item.id !== id));
       }
 
       setEditDayKey(null);
       setDraftItems([]);
+      setDraftBudgetAdjustments({});
+      setDraftDeleteDialog(null);
     } catch (error) {
       setSaveError(
         `Could not finish saving this day: ${error.message || "Server request failed."} ` +
@@ -703,8 +743,29 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
                           <p className="itinerary-viewer-time">{timeRange(activity)}</p>
                           <h4>{activity.title}</h4>
                           <span className="itinerary-viewer-category">{activity.category}</span>
+                          {activity.sourceType && (
+                            <span className="itinerary-viewer-source">
+                              {activity.sourceType === "FLIGHT"
+                                ? "Booked flight"
+                                : activity.sourceType === "HOTEL"
+                                ? "Booked hotel"
+                                : "From travel search"}
+                            </span>
+                          )}
+
+                          {activity.sourceProvider === "demo" && (
+                            <span className="itinerary-viewer-demo">
+                              Demo
+                            </span>
+                          )}
                           {activity.estimatedCost != null && (
                             <span className="itinerary-viewer-cost">
+                              {activity.sourceType && (
+                                <>
+                                  {money(Number(activity.estimatedCost), activity.costCurrency || tripCurrency)} total
+                                  {" · "}
+                                </>
+                              )}
                               {money(Number(activity.estimatedCost) / travelers, activity.costCurrency || tripCurrency)} / person
                             </span>
                           )}
@@ -734,7 +795,11 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
             The AI will plan {dialog.days.length === 1 ? "this day" : "these days"} again using your preferences
             ({preferenceSummary(preferences)}).
           </p>
-          <p>Everything currently on {dialog.days.length === 1 ? "this day" : "these days"} is replaced, including activities you added yourself.</p>
+          <p>
+            Manual and AI-generated activities on{" "}
+            {dialog.days.length === 1 ? "this day" : "these days"}{" "}
+            will be replaced. Travel search items will be preserved.
+          </p>
         </ConfirmDialog>
       )}
 
@@ -755,9 +820,56 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
           ) : (
             <>
               <p>Every day is planned again with your preferences ({preferenceSummary(preferences)}).</p>
-              <p>All {activities.length} current activities are replaced, including ones you added yourself.</p>
+              <p>
+                Manual and AI-generated activities will be replaced.
+                Travel search items, including flights and hotels, will be preserved.
+              </p>
             </>
           )}
+        </ConfirmDialog>
+      )}
+
+      {draftDeleteDialog && (
+        <ConfirmDialog
+          title="Remove this activity?"
+          onCancel={() => setDraftDeleteDialog(null)}
+          actions={[
+            {
+              label: "Remove activity only",
+              tone: "plain",
+              onClick: () =>
+                removeDraft(draftDeleteDialog.clientKey, false),
+            },
+            {
+              label: "Remove & adjust budget",
+              tone: "danger",
+              onClick: () =>
+                removeDraft(draftDeleteDialog.clientKey, true),
+            },
+          ]}
+        >
+          <p>
+            You are removing{" "}
+            <strong>{draftDeleteDialog.activity.title}</strong>.
+          </p>
+          <p>
+            This activity added{" "}
+            <strong>
+              {new Intl.NumberFormat("en-US", {
+                style: "currency",
+                currency:
+                  draftDeleteDialog.activity.budgetAmountCurrency ||
+                  tripCurrency,
+              }).format(
+                Number(draftDeleteDialog.activity.budgetAmountAdded)
+              )}
+            </strong>{" "}
+            to your planned budget.
+          </p>
+          <p>
+            Would you also like to remove this amount from your budget?
+          </p>
+          <p>Changes will only take effect when you save.</p>
         </ConfirmDialog>
       )}
 

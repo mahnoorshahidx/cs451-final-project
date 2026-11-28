@@ -3065,6 +3065,8 @@
   flex: 1 1 260px;
   min-width: 0;
 }
+
+
 .manual-ai-text strong { font-size: 15px; }
 .manual-ai-text span { font-size: 13px; color: rgba(255, 255, 255, 0.75); }
 .manual-ai-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -3073,3 +3075,26 @@
 
 .itinerary-toolbar-ended p { margin: 0; color: var(--tb-text-soft); }
 .manual-itinerary-location { display: flex; align-items: center; gap: 4px; }
+
+
+/* Travel search item badges */
+.itinerary-viewer-source,
+.itinerary-viewer-demo {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  margin-left: 6px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.itinerary-viewer-source {
+  background: var(--tb-success-bg);
+  color: var(--tb-success-fg);
+}
+
+.itinerary-viewer-demo {
+  background: var(--tb-warning-bg);
+  color: var(--tb-warning-fg);
+}

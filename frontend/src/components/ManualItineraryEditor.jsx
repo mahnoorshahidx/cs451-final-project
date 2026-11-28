@@ -107,6 +107,13 @@ function toEditorActivity(activity, tripStartDate) {
     category: activity.category,
     location: activity.location ?? "",
     notes: activity.notes ?? "",
+    estimatedCost: activity.estimatedCost ?? null,
+    costCurrency: activity.costCurrency ?? null,
+    sourceType: activity.sourceType ?? null,
+    sourceProvider: activity.sourceProvider ?? null,
+    sourceSegment: activity.sourceSegment ?? null,
+    budgetAmountAdded: activity.budgetAmountAdded ?? null,
+    budgetAmountCurrency: activity.budgetAmountCurrency ?? null,
   };
 }
 
@@ -124,6 +131,7 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
   const [loadingActivities, setLoadingActivities] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activityError, setActivityError] = useState("");
+  const [deleteDialog, setDeleteDialog] = useState(null);
 
   // "Plan this day with AI"
   const [aiBusy, setAiBusy] = useState(false);
@@ -236,7 +244,9 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
     // Places already planned (on other days, and on this day when adding), so the AI doesn't repeat them
     const avoidTitles = [...new Set(
       activities
-        .filter((activity) => !(replace && activity.day === activeDay))
+        .filter((activity) =>
+          !(replace && activity.day === activeDay && !activity.sourceType)
+        )
         .map((activity) => activity.title)
     )].slice(0, 300);
 
@@ -252,7 +262,8 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
 
       onChange((previous) => {
         const kept = (previous.activities ?? []).filter(
-          (activity) => !(replace && activity.day === activeDay)
+          (activity) =>
+            !(replace && activity.day === activeDay && !activity.sourceType)
         );
         return { ...previous, activities: [...kept, ...converted] };
       });
@@ -286,13 +297,15 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
   }
 
 
-  async function removeActivity(id) {
-    if (saving || loadingActivities || activityError) return;
+  async function removeActivity(id, adjustBudget = false) {
+    if (saving || loadingActivities || (activityError && !deleteDialog)) return;
 
+    setActivityError("");
     setSaving(true);
 
     try {
-      await deleteItineraryActivity(trip.id, id);
+      await deleteItineraryActivity(trip.id, id, { adjustBudget });
+      setDeleteDialog(null);
 
       onChange((previous) => ({
         ...previous,
@@ -563,7 +576,13 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
                     <button
                       type="button"
                       className="manual-itinerary-remove"
-                      onClick={() => removeActivity(activity.id)}
+                      onClick={() => {
+                        if (Number(activity.budgetAmountAdded) > 0) {
+                          setDeleteDialog(activity);
+                        } else {
+                          removeActivity(activity.id);
+                        }
+}}
                     >
                       Remove
                     </button>
@@ -571,6 +590,31 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
                   <div className="manual-itinerary-activity-info">
                     <h3>{activity.title}</h3>
                     <span>{activity.category}</span>
+                    {activity.sourceType && (
+                      <span className="itinerary-viewer-source">
+                        {activity.sourceType === "FLIGHT"
+                          ? "Booked flight"
+                          : activity.sourceType === "HOTEL"
+                          ? "Booked hotel"
+                          : "From travel search"}
+                      </span>
+                    )}
+
+                    {activity.sourceProvider === "demo" && (
+                      <span className="itinerary-viewer-demo">
+                        Demo
+                      </span>
+                    )}
+
+                    {activity.estimatedCost != null && (
+                      <p>
+                        Estimated total:{" "}
+                        {new Intl.NumberFormat("en-US", {
+                          style: "currency",
+                          currency: activity.costCurrency || trip.currency || "USD",
+                        }).format(Number(activity.estimatedCost))}
+                      </p>
+                    )}
                     {activity.location && <p className="manual-itinerary-location"><MapPin size={14} aria-hidden="true" /> {activity.location}</p>}
                     {activity.notes && <p>{activity.notes}</p>}
                   </div>
@@ -594,6 +638,43 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
       <p className="manual-itinerary-notice">
         Activity changes are saved to your account when the request succeeds.
       </p>
+
+      {deleteDialog && (
+        <ConfirmDialog
+          title="Remove this activity?"
+          onCancel={() => setDeleteDialog(null)}
+          busy={saving}
+          actions={[
+            {
+              label: "Remove activity only",
+              tone: "plain",
+              onClick: () => removeActivity(deleteDialog.id, false),
+            },
+            {
+              label: "Remove & adjust budget",
+              tone: "danger",
+              onClick: () => removeActivity(deleteDialog.id, true),
+            },
+          ]}
+        >
+          <p>
+            You are removing <strong>{deleteDialog.title}</strong>.
+          </p>
+          <p>
+            This activity added{" "}
+            <strong>
+              {new Intl.NumberFormat("en-US", {
+                style: "currency",
+                currency: deleteDialog.budgetAmountCurrency || trip.currency || "USD",
+              }).format(Number(deleteDialog.budgetAmountAdded))}
+            </strong>{" "}
+            to your planned budget.
+          </p>
+          <p>Would you also like to remove this amount from your budget?</p>
+          {activityError && <p role="alert">{activityError}</p>}
+        </ConfirmDialog>
+      )}
+
       {aiDialog && (
         <ConfirmDialog
           title={`Day ${activeDay} already has plans`}
@@ -605,7 +686,7 @@ export default function ManualItineraryEditor({ trip, plan, onChange, onGenerate
         >
           <p>
             You have {dayActivities.length} {dayActivities.length === 1 ? "activity" : "activities"} on this day.
-            The AI can replace them with a fresh plan, or add more around them.
+            The AI can replace manual and AI-generated activities with a fresh plan, or add more around them. Travel search items will be preserved.
           </p>
         </ConfirmDialog>
       )}
