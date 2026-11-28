@@ -1,0 +1,408 @@
+/* ==================================
+   ACTUAL EXPENSE TRACKING — UC11
+================================== */
+
+.et-section {
+  margin-top: 32px;
+  padding-top: 28px;
+  border-top: 1px solid var(--tb-border);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  color: var(--tb-text);
+}
+
+.et-section h2,
+.et-section h3,
+.et-section p {
+  margin: 0;
+}
+
+.et-section h2 {
+  font-size: 24px;
+}
+
+.et-section h3 {
+  font-size: 18px;
+}
+
+/* Header */
+
+.et-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.et-header p {
+  margin-top: 8px;
+}
+
+/* Spending overview */
+
+.et-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.et-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.et-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  background: var(--tb-bg);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-md);
+}
+
+.et-summary-card > span {
+  font-size: 14px;
+  color: var(--tb-text-muted);
+}
+
+.et-summary-card > strong {
+  font-size: clamp(18px, 2vw, 26px);
+  overflow-wrap: anywhere;
+}
+
+.et-section .et-remaining {
+  color: var(--tb-success-fg);
+  background: transparent;
+  padding: 0;
+}
+
+.et-section .et-over-budget {
+  color: var(--tb-danger);
+  background: transparent;
+  padding: 0;
+}
+
+/* Progress bars */
+
+.et-section .et-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+}
+
+.et-section .et-progress-track {
+  width: 100%;
+  height: 9px;
+  background: var(--tb-track);
+  border-radius: var(--tb-radius-pill);
+  overflow: hidden;
+}
+
+.et-section .et-progress-fill {
+  height: 100%;
+  background: var(--cat, var(--tb-accent-strong));
+  border-radius: inherit;
+  transition: width 0.3s ease;
+}
+
+.et-section .et-progress-fill.is-over {
+  background: var(--tb-coral);
+}
+
+/* Budget warnings */
+
+.et-section .et-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--tb-radius-sm);
+  background: var(--tb-warning-bg);
+  color: var(--tb-warning-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.et-warning svg {
+  flex-shrink: 0;
+}
+
+/* Category comparisons */
+
+.et-category-comparison {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.et-category-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.et-category-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.et-category-row:last-child {
+  border-bottom: none;
+}
+
+.et-category-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.et-category-heading > strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.et-category-heading > strong::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--cat, var(--tb-blue));
+  flex-shrink: 0;
+}
+
+/* Add and edit expense form */
+
+.et-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  background: var(--tb-bg);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-lg);
+}
+
+.et-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.et-form-grid .tb-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.et-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Expense history */
+
+.et-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.et-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.et-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-md);
+}
+
+.et-section .et-table {
+  width: 100%;
+  min-width: 650px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.et-section .et-table th {
+  padding: 14px 16px;
+  text-align: left;
+  background: var(--tb-bg);
+  color: var(--tb-text-muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.et-section .et-table td {
+  padding: 14px 16px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.et-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.et-table tbody tr:hover {
+  background: var(--tb-surface-hover);
+}
+
+.et-table td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.et-table td:nth-child(3),
+.et-table td:nth-child(4),
+.et-table td:last-child {
+  white-space: nowrap;
+}
+
+.et-section .et-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  background: var(--tb-bg);
+  border: none;
+  border-radius: var(--tb-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.et-category::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cat, var(--tb-blue));
+}
+
+.et-table .tb-btn {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+}
+
+.et-section .et-delete {
+  color: var(--tb-danger);
+}
+
+.et-section .et-delete:hover {
+  background: var(--tb-warning-bg);
+}
+
+/* Empty state */
+
+.et-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 20px;
+  text-align: center;
+  border: 1px dashed var(--tb-border-strong);
+  border-radius: var(--tb-radius-md);
+}
+
+/* Responsive layout */
+
+@media (max-width: 700px) {
+  .et-summary-grid,
+  .et-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .et-header {
+    align-items: flex-start;
+  }
+
+  .et-form {
+    padding: 16px;
+  }
+
+  .et-section h2 {
+    font-size: 21px;
+  }
+}
+
+
+/* Expense modal */
+
+.et-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(620px, calc(100% - 32px));
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-xl);
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  box-shadow: var(--tb-shadow-pop);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.et-dialog::backdrop {
+  background: rgba(18, 28, 48, 0.5);
+  backdrop-filter: blur(3px);
+}
+
+.et-dialog .et-form {
+  background: var(--tb-surface);
+  border: none;
+  padding: 28px;
+  border-radius: var(--tb-radius-xl);
+}
+
+.et-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.et-modal-header h3 {
+  font-size: 22px;
+}
+
+.et-close {
+  min-height: 36px;
+  width: 36px;
+  padding: 0;
+}
+
+.et-dialog .et-form-actions {
+  border-top: 1px solid var(--tb-border);
+  padding-top: 18px;
+}
+
+@media (max-width: 600px) {
+  .et-dialog .et-form {
+    padding: 20px;
+  }
+
+  .et-dialog .et-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
