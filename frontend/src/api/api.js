@@ -42,6 +42,44 @@ export async function getBudget(tripId) {
 export const saveBudget = (tripId, budget) =>
   apiFetch(`/api/trips/${tripId}/budget`, { method: "PUT", body: budget });
 
+// ---- Actual expense tracking (UC11) ----
+
+// Retrieve all expenses for a trip
+export const listExpenses = (tripId) =>
+  apiFetch(`/api/trips/${tripId}/expenses`);
+
+// Retrieve total spending and category breakdown
+export const getExpenseSummary = (tripId) =>
+  apiFetch(`/api/trips/${tripId}/expenses/summary`);
+
+// Compare planned budget with actual spending
+export const getExpenseComparison = (tripId) =>
+  apiFetch(`/api/trips/${tripId}/expenses/comparison`);
+
+// Retrieve a specific expense
+export const getExpense = (tripId, expenseId) =>
+  apiFetch(`/api/trips/${tripId}/expenses/${expenseId}`);
+
+// Add a new expense
+export const createExpense = (tripId, expense) =>
+  apiFetch(`/api/trips/${tripId}/expenses`, {
+    method: "POST",
+    body: expense,
+  });
+
+// Update an existing expense
+export const updateExpense = (tripId, expenseId, expense) =>
+  apiFetch(`/api/trips/${tripId}/expenses/${expenseId}`, {
+    method: "PUT",
+    body: expense,
+  });
+
+// Delete an expense
+export const deleteExpense = (tripId, expenseId) =>
+  apiFetch(`/api/trips/${tripId}/expenses/${expenseId}`, {
+    method: "DELETE",
+  });
+
 // ---- Bank accounts ----
 export const listBankAccounts = () => apiFetch("/api/bank-accounts");
 export const connectBankAccount = (account) =>

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowRight, CalendarDays, Coffee, Crown, Plus, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import BudgetDonut from "../components/BudgetDonut";
+import ExpenseTracker from "../components/ExpenseTracker";
 import { getBudget, getBudgetOverview } from "../api/api";
 import { categoryMeta } from "../lib/budgetCategories";
 import { countdown, daysBetween, envelopes, makeMoney, shortDate, splitTrips } from "../lib/tripMoney";
@@ -304,6 +305,12 @@ export default function BudgetPlanner() {
                       <TripFacts trip={selected} budget={budget} />
                     </>
                   )}
+
+                  <ExpenseTracker
+                    key={selected.tripId}
+                    trip={selected}
+                    budget={budget}
+                  />
                 </>
               )}
             </div>
