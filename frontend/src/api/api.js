@@ -38,16 +38,46 @@ export const listSharedTrips = () =>
 export const listTripMembers = (tripId) =>
   apiFetch(`/api/trips/${tripId}/members`);
 
-// Generate a shareable trip invitation
-export const createTripInvitation = (tripId, role) =>
+// Change a trip member's permissions
+export const updateTripMemberRole = (tripId, userId, role) =>
+  apiFetch(`/api/trips/${tripId}/members/${userId}`, {
+    method: "PUT",
+    body: { role },
+  });
+
+// Remove a member or leave a shared trip
+export const removeTripMember = (tripId, userId) =>
+  apiFetch(`/api/trips/${tripId}/members/${userId}`, {
+    method: "DELETE",
+  });
+
+// Create a shareable link or email invitation
+export const createTripInvitation = (tripId, role, email) =>
   apiFetch(`/api/trips/${tripId}/invitations`, {
     method: "POST",
-    body: { role },
+    body: {
+      role,
+      ...(email ? { email: email.trim() } : {}),
+    },
   });
 
 // Retrieve pending invitations for an owned trip
 export const listTripInvitations = (tripId) =>
   apiFetch(`/api/trips/${tripId}/invitations`);
+
+// Resend an invitation and generate a new token
+export const resendTripInvitation = (tripId, invitationId) =>
+  apiFetch(
+    `/api/trips/${tripId}/invitations/${invitationId}/resend`,
+    { method: "POST" }
+  );
+
+// Revoke an outstanding invitation
+export const revokeTripInvitation = (tripId, invitationId) =>
+  apiFetch(
+    `/api/trips/${tripId}/invitations/${invitationId}`,
+    { method: "DELETE" }
+  );
 
 // ---- Trip budget ----
 // Returns null when the trip has no budget yet (404)
@@ -267,6 +297,12 @@ export const discardItineraryOptions = (tripId) =>
  // Retrieve pending email invitations for the logged-in user
  export const listReceivedInvitations = () =>
    apiFetch("/api/invitations");
+
+// Accept a received email invitation by its ID
+export const acceptInvitationById = (invitationId) =>
+  apiFetch(`/api/invitations/${invitationId}/accept`, {
+    method: "POST",
+  });
 
  // Decline an email invitation using its ID
  export const declineInvitation = (invitationId) =>

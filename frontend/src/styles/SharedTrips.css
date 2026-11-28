@@ -758,3 +758,62 @@
 .st-how li strong { font-size: 15px; color: var(--tb-text); }
 .st-how li div span { font-size: 14px; color: var(--tb-text-muted); line-height: 1.45; }
 
+/* Invitation management panels */
+.st-aside-panel > .st-member-info {
+  padding: 18px 22px;
+  gap: 8px;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.st-aside-panel > .st-member-info:last-child {
+  border-bottom: 0;
+}
+
+.st-aside-panel > .st-member-info strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+.st-aside-panel > .st-member-info p {
+  margin: 0;
+}
+
+.st-aside-panel > .st-member-info .tb-btn {
+  justify-self: start;
+  min-height: 36px;
+  padding: 8px 18px;
+  font-size: 12px;
+}
+
+.st-aside-panel > .st-subtle,
+.st-aside-panel > .st-error {
+  margin: 16px 22px;
+}
+
+.st-aside-panel > .st-link-preview {
+  margin: 16px 22px;
+  overflow-wrap: anywhere;
+}
+
+.st-aside-panel > .tb-btn {
+  margin: 12px 22px;
+}
+
+.st-member-info select,
+.st-invite-panel select,
+.st-invite-panel input {
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  border: 1px solid var(--tb-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.st-member-info .tb-btn {
+  justify-self: start;
+  margin-top: 6px;
+}
