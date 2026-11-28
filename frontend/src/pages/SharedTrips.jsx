@@ -23,6 +23,13 @@ import {
   listTripMembers,
   createTripInvitation,
   listTripInvitations,
+  resendTripInvitation,
+  revokeTripInvitation,
+  listReceivedInvitations,
+  acceptInvitationById,
+  declineInvitation,
+  updateTripMemberRole,
+  removeTripMember,
 } from "../api/api";
 
 import useDestinationPhoto from "../lib/useDestinationPhoto";
@@ -153,6 +160,7 @@ function CrewCard({ trip, me, onOpen, onInvite }) {
             <UserPlus size={16} aria-hidden="true" /> Invite
           </button>
         )}
+
         <button type="button" className="tb-btn tb-btn-primary" onClick={() => onOpen(trip)}>
           Open <ArrowRight size={16} aria-hidden="true" />
         </button>
@@ -198,7 +206,162 @@ function HowItWorks({ onClose, onStart }) {
   );
 }
 
-function WelcomeScreen({ setView, sharedTrips, onOpenTrip, onInvite }) {
+function ReceivedInvitationsPanel({ onAccepted }) {
+  const [invitations, setInvitations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    listReceivedInvitations()
+      .then((data) => {
+        if (active) {
+          setInvitations(Array.isArray(data) ? data : []);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleAccept(invitation) {
+    if (busy) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const result = await acceptInvitationById(
+        invitation.id
+      );
+
+      setInvitations((previous) =>
+        previous.filter(
+          (item) => item.id !== invitation.id
+        )
+      );
+
+      onAccepted(result.tripId);
+    } catch (err) {
+      setError(err.message || "Unable to accept invitation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDecline(invitation) {
+    if (busy) return;
+
+    if (!window.confirm(
+      `Decline the invitation to ${invitation.tripName}?`
+    )) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      await declineInvitation(invitation.id);
+
+      setInvitations((previous) =>
+        previous.filter(
+          (item) => item.id !== invitation.id
+        )
+      );
+    } catch (err) {
+      setError(err.message || "Unable to decline invitation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!loading && !error && invitations.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="st-panel st-aside-panel">
+      <header>
+        <h2>Received invitations</h2>
+
+        <span className="st-small-pill">
+          {invitations.length}
+        </span>
+      </header>
+
+      {loading && (
+        <p className="st-subtle">
+          Loading received invitations...
+        </p>
+      )}
+
+      {invitations.map((invitation) => (
+        <div
+          className="st-member-info"
+          key={invitation.id}
+        >
+          <strong>{invitation.tripName}</strong>
+
+          <p className="st-subtle">
+            {invitation.destination}
+          </p>
+
+          <p className="st-subtle">
+            Invited by {invitation.invitedBy}
+          </p>
+
+          <p className="st-subtle">
+            Permissions: {invitation.role}
+          </p>
+
+          <p className="st-subtle">
+            Expires:{" "}
+            {new Date(invitation.expiresAt)
+              .toLocaleDateString()}
+          </p>
+
+          <button
+            type="button"
+            className="tb-btn tb-btn-primary"
+            disabled={busy}
+            onClick={() => handleAccept(invitation)}
+          >
+            <Check size={16} /> Accept
+          </button>
+
+          <button
+            type="button"
+            className="tb-btn tb-btn-outline"
+            disabled={busy}
+            onClick={() => handleDecline(invitation)}
+          >
+            Decline
+          </button>
+        </div>
+      ))}
+
+      {error && (
+        <p className="st-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function WelcomeScreen({ setView, sharedTrips, onOpenTrip, onInvite, onInvitationAccepted, }) {
   const [showHow, setShowHow] = useState(false);
   const me = getCurrentUser()?.name || "You";
 
@@ -219,6 +382,10 @@ function WelcomeScreen({ setView, sharedTrips, onOpenTrip, onInvite }) {
           </button>
         </div>
       </header>
+
+      <ReceivedInvitationsPanel
+        onAccepted={onInvitationAccepted}
+      />
 
       {sharedTrips.length > 0 ? (
         <section className="st-crews" aria-labelledby="st-yours">
@@ -259,6 +426,8 @@ function WelcomeScreen({ setView, sharedTrips, onOpenTrip, onInvite }) {
 
 function InviteLinkPanel({ trip, onInvitationCreated }) {
   const [role, setRole] = useState("VIEWER");
+  const [inviteType, setInviteType] = useState("LINK");
+  const [email, setEmail] = useState("");
   const [inviteLink, setInviteLink] = useState("");
   const [generating, setGenerating] = useState(false);
   const [copyState, setCopyState] = useState("idle");
@@ -269,13 +438,22 @@ function InviteLinkPanel({ trip, onInvitationCreated }) {
       return;
     }
 
+    if (
+      inviteType === "EMAIL" &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+    ) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
     setGenerating(true);
     setError("");
 
     try {
       const invitation = await createTripInvitation(
         trip.id,
-        role
+        role,
+        inviteType === "EMAIL" ? email.trim() : undefined
       );
 
       setInviteLink(
@@ -315,6 +493,48 @@ function InviteLinkPanel({ trip, onInvitationCreated }) {
         Choose their access permissions below.
       </p>
 
+      <label htmlFor="invite-type">
+        Invitation method
+      </label>
+
+      <select
+        id="invite-type"
+        value={inviteType}
+        onChange={(event) => {
+          setInviteType(event.target.value);
+          setError("");
+        }}
+        disabled={generating || Boolean(inviteLink)}
+      >
+        <option value="LINK">Shareable link</option>
+        <option value="EMAIL">Email invitation</option>
+      </select>
+
+      {inviteType === "EMAIL" && (
+        <>
+          <label htmlFor="invite-email">
+            Recipient email
+          </label>
+
+          <input
+            id="invite-email"
+            type="email"
+            value={email}
+            placeholder="friend@example.com"
+            onChange={(event) => {
+              setEmail(event.target.value);
+              setError("");
+            }}
+            disabled={generating || Boolean(inviteLink)}
+          />
+
+          <p className="st-subtle">
+            The invitation will appear in the recipient's
+            account when they sign in with this email address.
+          </p>
+        </>
+      )}
+
       <label htmlFor="invite-role">
         Member permissions
       </label>
@@ -345,13 +565,22 @@ function InviteLinkPanel({ trip, onInvitationCreated }) {
           <Link2 size={18} />
 
           {generating
-            ? "Generating invitation..."
-            : "Generate invitation link"}
+            ? "Creating invitation..."
+            : inviteType === "EMAIL"
+              ? "Create email invitation"
+              : "Generate invitation link"}
         </button>
       )}
 
       {inviteLink && (
         <>
+          {inviteType === "EMAIL" && (
+            <p className="st-subtle" role="status">
+              Invitation created for {email.trim()}.
+              They can accept it from their account or
+              use the link below.
+            </p>
+          )}
           <div
             className="st-link-preview"
             style={{ overflowWrap: "anywhere" }}
@@ -550,12 +779,309 @@ function ContributionDonut({ amount, budget, segments, label }) {
   );
 }
 
-function DetailScreen({ trip, onBack, onShare }) {
+function PendingInvitationsPanel({ tripId, onCountChanged }) {
+  const [invitations, setInvitations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [newLink, setNewLink] = useState(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    listTripInvitations(tripId)
+      .then((data) => {
+        if (active) {
+          setInvitations(Array.isArray(data) ? data : []);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [tripId]);
+
+  function updateInvitations(updated) {
+    setInvitations(updated);
+
+    onCountChanged(
+      tripId,
+      updated.filter((invite) => invite.status === "PENDING").length
+    );
+  }
+
+  async function handleResend(invitation) {
+    if (busy) return;
+
+    setBusy(true);
+    setError("");
+    setNewLink(null);
+    setCopied(false);
+
+    try {
+      const updated = await resendTripInvitation(
+        tripId,
+        invitation.id
+      );
+
+      updateInvitations(
+        invitations.map((invite) =>
+          invite.id === invitation.id ? updated : invite
+        )
+      );
+
+      setCopied(false);
+
+      if (updated.invitePath) {
+        setNewLink({
+          id: updated.id,
+          url: window.location.origin + updated.invitePath,
+        });
+      } else {
+        setNewLink(null);
+        setError("Invitation resent, but no link was returned.");
+      }
+    } catch (err) {
+      setError(err.message || "Unable to resend invitation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRevoke(invitation) {
+    if (busy) return;
+
+    if (!window.confirm(
+      "Revoke this invitation? Its link will no longer work."
+    )) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      await revokeTripInvitation(tripId, invitation.id);
+
+      updateInvitations(
+        invitations.filter(
+          (invite) => invite.id !== invitation.id
+        )
+      );
+
+      if (newLink?.id === invitation.id) {
+        setNewLink(null);
+      }
+    } catch (err) {
+      setError(err.message || "Unable to revoke invitation.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyNewLink() {
+    try {
+      await navigator.clipboard.writeText(newLink.url);
+      setCopied(true);
+    } catch {
+      setError("Clipboard unavailable. Copy the link manually.");
+    }
+  }
+
+  return (
+    <section className="st-panel st-aside-panel">
+      <header>
+        <h2>Pending invitations</h2>
+        <span className="st-small-pill">
+          {invitations.length}
+        </span>
+      </header>
+
+      {loading && (
+        <p className="st-subtle">Loading invitations...</p>
+      )}
+
+      {!loading && !error && invitations.length === 0 && (
+        <p className="st-subtle">
+          No outstanding invitations.
+        </p>
+      )}
+
+      {invitations.map((invitation) => (
+        <div className="st-member-info" key={invitation.id}>
+          <strong style={{ overflowWrap: "anywhere" }}>
+            {invitation.email || "Shareable link"}
+          </strong>
+
+          <p className="st-subtle">
+            {invitation.role} · {invitation.status}
+          </p>
+
+          <p className="st-subtle">
+            Expires:{" "}
+            {new Date(invitation.expiresAt).toLocaleDateString()}
+          </p>
+
+          <button
+            type="button"
+            className="tb-btn tb-btn-outline"
+            disabled={busy}
+            onClick={() => handleResend(invitation)}
+          >
+            Resend
+          </button>
+
+          <button
+            type="button"
+            className="tb-btn tb-btn-danger"
+            disabled={busy}
+            onClick={() => handleRevoke(invitation)}
+          >
+            Revoke
+          </button>
+        </div>
+      ))}
+
+      {newLink && (
+        <>
+          <p className="st-subtle" role="status">
+            New invitation link generated.
+            The previous link is no longer valid.
+          </p>
+
+          <div
+            className="st-link-preview"
+            style={{ overflowWrap: "anywhere" }}
+          >
+            {newLink.url}
+          </div>
+
+          <button
+            type="button"
+            className="tb-btn tb-btn-outline"
+            onClick={copyNewLink}
+          >
+            <Copy size={16} />
+            {copied ? "Copied" : "Copy new link"}
+          </button>
+        </>
+      )}
+
+      {error && (
+        <p className="st-error" role="alert">{error}</p>
+      )}
+    </section>
+  );
+}
+
+function DetailScreen({ trip, onBack, onShare, onInvitationCountChanged,
+  onMemberUpdated, onMemberRemoved, onTripLeft, }) {
   const [photo, clearPhoto] = useDestinationPhoto(trip.destination);
   const [savings, setSavings] = useState(null);
   const [savingsLoading, setSavingsLoading] = useState(true);
   const [savingsError, setSavingsError] = useState("");
   const [selectedContributor, setSelectedContributor] = useState("all");
+  const [memberBusy, setMemberBusy] = useState(false);
+  const [memberError, setMemberError] = useState("");
+
+  async function handleRoleChange(member, role) {
+    if (
+      memberBusy ||
+      trip.role !== "OWNER" ||
+      member.role === "OWNER" ||
+      member.role === role
+    ) return;
+
+    setMemberBusy(true);
+    setMemberError("");
+
+    try {
+      const updated = await updateTripMemberRole(
+        trip.id,
+        member.id,
+        role
+      );
+
+      onMemberUpdated(trip.id, updated);
+    } catch (err) {
+      setMemberError(
+        err.message || "Unable to update permissions."
+      );
+    } finally {
+      setMemberBusy(false);
+    }
+  }
+
+  async function handleRemoveMember(member) {
+    if (
+      memberBusy ||
+      trip.role !== "OWNER" ||
+      member.role === "OWNER"
+    ) return;
+
+    if (!window.confirm(
+      `Remove ${member.name} from ${trip.title}? They will lose access to this trip.`
+    )) return;
+
+    setMemberBusy(true);
+    setMemberError("");
+
+    try {
+      await removeTripMember(trip.id, member.id);
+
+      onMemberRemoved(trip.id, member.id);
+    } catch (err) {
+      setMemberError(
+        err.message || "Unable to remove member."
+      );
+    } finally {
+      setMemberBusy(false);
+    }
+  }
+
+  async function handleLeaveTrip() {
+    if (memberBusy || trip.role === "OWNER") return;
+
+    const currentMember = trip.members.find(
+      (member) => member.you
+    );
+
+    if (!currentMember) {
+      setMemberError("Unable to identify your membership.");
+      return;
+    }
+
+    if (!window.confirm(
+      `Leave ${trip.title}? You will lose access to this shared trip.`
+    )) return;
+
+    setMemberBusy(true);
+    setMemberError("");
+
+    try {
+      await removeTripMember(
+        trip.id,
+        currentMember.id
+      );
+
+      onTripLeft(trip.id);
+    } catch (err) {
+      setMemberError(
+        err.message || "Unable to leave trip."
+      );
+    } finally {
+      setMemberBusy(false);
+    }
+  }
 
   useEffect(() => {
     // This screen remounts for each trip (key={trip.id}), so state starts fresh
@@ -865,7 +1391,10 @@ function DetailScreen({ trip, onBack, onShare }) {
             <div className="st-member-list">
               {trip.members.map((member, index) => (
                 <div className="st-member" key={member.id}>
-                  <span className={`st-avatar st-avatar-${index % 4}`}>{member.initials}</span>
+                  <span className={`st-avatar st-avatar-${index % 4}`}>
+                    {member.initials}
+                  </span>
+
                   <div className="st-member-info">
                     <strong>
                       {member.name}{member.you ? " (You)" : ""}
@@ -875,20 +1404,75 @@ function DetailScreen({ trip, onBack, onShare }) {
                       {member.role.charAt(0) +
                         member.role.slice(1).toLowerCase()}
                     </span>
+
+                    {trip.role === "OWNER" && member.email && (
+                      <span style={{ overflowWrap: "anywhere" }}>
+                        {member.email}
+                      </span>
+                    )}
+
+                    {member.joinedAt && (
+                      <span>
+                        Joined{" "}
+                        {new Date(member.joinedAt).toLocaleDateString()}
+                      </span>
+                    )}
+
+                    {trip.role === "OWNER" &&
+                      member.role !== "OWNER" && (
+                        <>
+                          <select
+                            aria-label={`Permissions for ${member.name}`}
+                            value={member.role}
+                            disabled={memberBusy}
+                            onChange={(event) =>
+                              handleRoleChange(
+                                member,
+                                event.target.value
+                              )
+                            }
+                          >
+                            <option value="VIEWER">Viewer</option>
+                            <option value="EDITOR">Editor</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            className="tb-btn tb-btn-danger"
+                            disabled={memberBusy}
+                            onClick={() => handleRemoveMember(member)}
+                          >
+                            Remove member
+                          </button>
+                        </>
+                      )}
                   </div>
                 </div>
               ))}
             </div>
-            {trip.role === "OWNER" && (
+            {trip.role !== "OWNER" && (
               <button
-                className="st-aside-action"
                 type="button"
-                onClick={onShare}
+                className="tb-btn tb-btn-danger"
+                disabled={memberBusy}
+                onClick={handleLeaveTrip}
               >
-                <UserPlus size={17} /> Invite more members
+                Leave trip
               </button>
             )}
+
+            {memberError && (
+              <p className="st-error" role="alert">
+                {memberError}
+              </p>
+            )}
           </section>
+          {trip.role === "OWNER" && (
+            <PendingInvitationsPanel
+              tripId={trip.id}
+              onCountChanged={onInvitationCountChanged}
+            />
+          )}
         </aside>
       </div>
     </section>
@@ -909,6 +1493,7 @@ export default function SharedTrips() {
   const [pendingByTrip, setPendingByTrip] = useState({});
   const [tripsLoading, setTripsLoading] = useState(true);
   const [tripsError, setTripsError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [selectedTripId, setSelectedTripId] = useState(null);
 
@@ -1013,7 +1598,7 @@ export default function SharedTrips() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   // Adapt owned and joined trips to the existing UI
   const availableTrips = useMemo(() => {
@@ -1079,6 +1664,64 @@ export default function SharedTrips() {
     (trip) => String(trip.id) === String(selectedTripId)
   ) || ownedTrips[0] || null;
 
+  function handleMemberUpdated(tripId, updatedMember) {
+    setMembersByTrip((previous) => ({
+      ...previous,
+      [String(tripId)]:
+        (previous[String(tripId)] ?? []).map(
+          (member) =>
+            member.userId === updatedMember.userId
+              ? updatedMember
+              : member
+        ),
+    }));
+  }
+
+  function handleMemberRemoved(tripId, userId) {
+    setMembersByTrip((previous) => ({
+      ...previous,
+      [String(tripId)]:
+        (previous[String(tripId)] ?? []).filter(
+          (member) => member.userId !== userId
+        ),
+    }));
+  }
+
+  function handleTripLeft(tripId) {
+    setJoinedTrips((previous) =>
+      previous.filter(
+        (trip) => String(trip.id) !== String(tripId)
+      )
+    );
+
+    setMembersByTrip((previous) => {
+      const updated = { ...previous };
+
+      delete updated[String(tripId)];
+
+      return updated;
+    });
+
+    navigate("welcome");
+  }
+
+  function handleInvitationAccepted(tripId) {
+    setTripsLoading(true);
+    setTripsError("");
+    setReloadKey((previous) => previous + 1);
+
+    setSearchParams({
+      tripId: String(tripId),
+    });
+  }
+
+  function handleInvitationCountChanged(tripId, count) {
+    setPendingByTrip((previous) => ({
+      ...previous,
+      [String(tripId)]: count,
+    }));
+  }
+
   // Update the pending invitation count after successful creation
   function handleInvitationCreated(tripId) {
     setPendingByTrip((previous) => ({
@@ -1131,6 +1774,7 @@ export default function SharedTrips() {
             setView={navigate}
             sharedTrips={sharedTrips}
             onOpenTrip={openTrip}
+            onInvitationAccepted={handleInvitationAccepted}
             onInvite={(trip) => {
               setSelectedTripId(trip.id);
               navigate("share");
@@ -1153,6 +1797,10 @@ export default function SharedTrips() {
           <DetailScreen
             key={detailTrip.id}
             trip={detailTrip}
+            onInvitationCountChanged={handleInvitationCountChanged}
+            onMemberUpdated={handleMemberUpdated}
+            onMemberRemoved={handleMemberRemoved}
+            onTripLeft={handleTripLeft}
             onBack={() => navigate("welcome")}
             onShare={() => {
               if (detailTrip.role !== "OWNER") return;
