@@ -28,6 +28,27 @@ export const createTrip = (trip) => apiFetch("/api/trips", { method: "POST", bod
 export const updateTrip = (id, trip) => apiFetch(`/api/trips/${id}`, { method: "PUT", body: trip });
 export const deleteTrip = (id) => apiFetch(`/api/trips/${id}`, { method: "DELETE" });
 
+// ---- Shared trips (UC9) ----
+
+// Retrieve trips shared with the current user
+export const listSharedTrips = () =>
+  apiFetch("/api/trips/shared");
+
+// Retrieve all members of a trip
+export const listTripMembers = (tripId) =>
+  apiFetch(`/api/trips/${tripId}/members`);
+
+// Generate a shareable trip invitation
+export const createTripInvitation = (tripId, role) =>
+  apiFetch(`/api/trips/${tripId}/invitations`, {
+    method: "POST",
+    body: { role },
+  });
+
+// Retrieve pending invitations for an owned trip
+export const listTripInvitations = (tripId) =>
+  apiFetch(`/api/trips/${tripId}/invitations`);
+
 // ---- Trip budget ----
 // Returns null when the trip has no budget yet (404)
 export async function getBudget(tripId) {

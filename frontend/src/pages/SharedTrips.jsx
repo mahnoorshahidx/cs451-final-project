@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check,
-  CheckCircle2, ClipboardList, Copy, Eye, Link2, MapPin, MessageCircle,
-  Plane, Share2, Users, UserPlus, Wallet, Plus, CircleHelp,
+  CheckCircle2, ClipboardList, Copy, Link2, MapPin,
+  MessageCircle, Plane, Share2, UserPlus, Wallet,
+  Plus, CircleHelp,
 } from "lucide-react";
 
 import Sidebar from "../components/Sidebar";
@@ -12,9 +13,17 @@ import "../styles/Dashboard.css";
 
 import "../styles/SharedTrips.css";
 
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
-import { getBudgetOverview, getProfile, getSavings } from "../api/api";
+import {
+  getBudgetOverview,
+  getSavings,
+  getBudget,
+  listSharedTrips,
+  listTripMembers,
+  createTripInvitation,
+  listTripInvitations,
+} from "../api/api";
 
 import useDestinationPhoto from "../lib/useDestinationPhoto";
 
@@ -78,7 +87,7 @@ function initials(name = "") {
 
 // One shared trip as a box led by its headcount: who's joined, open seats, then the trip
 function CrewCard({ trip, me, onOpen, onInvite }) {
-  const joined = 1 + trip.members.length; // you, plus anyone who has joined
+  const joined = trip.members.length;
   const planned = Math.max(joined, Number(trip.numberOfTravelers) || 1);
   const open = planned - joined;
   const pct = percentFunded(trip);
@@ -92,14 +101,29 @@ function CrewCard({ trip, me, onOpen, onInvite }) {
         </div>
         <div className="st-crew-people" aria-label={`${joined} of ${planned} travelers joined`}>
           <span className="st-seat is-you" title={me}>{initials(me)}</span>
-          {trip.members.slice(0, 3).map((m, i) => (
-            <span key={m.id ?? i} className="st-seat is-member">{initials(m.name)}</span>
+          {trip.members.filter((m) => !m.you).slice(0, 3).map((m, i) => (<span key={m.id ?? i} className="st-seat is-member">{initials(m.name)}</span>
           ))}
-          {Array.from({ length: Math.min(open, 3) }, (_, i) => (
-            <button key={`open-${i}`} type="button" className="st-seat is-open" onClick={() => onInvite(trip)} aria-label={`Invite a traveler to ${trip.title}`}>
-              <Plus size={15} aria-hidden="true" />
-            </button>
-          ))}
+          {Array.from({ length: Math.min(open, 3) }, (_, i) =>
+            trip.role === "OWNER" ? (
+              <button
+                key={`open-${i}`}
+                type="button"
+                className="st-seat is-open"
+                onClick={() => onInvite(trip)}
+                aria-label={`Invite a traveler to ${trip.title}`}
+              >
+                <Plus size={15} aria-hidden="true" />
+              </button>
+            ) : (
+              <span
+                key={`open-${i}`}
+                className="st-seat is-open"
+                aria-label="Open traveler seat"
+              >
+                <Plus size={15} aria-hidden="true" />
+              </span>
+            )
+          )}
           {open > 3 && <span className="st-seat-more">+{open - 3}</span>}
         </div>
         <span className="st-crew-seats">{open > 0 ? `${open} seat${open === 1 ? "" : "s"} open` : "Everyone's in"}</span>
@@ -120,9 +144,15 @@ function CrewCard({ trip, me, onOpen, onInvite }) {
       </div>
 
       <div className="st-crew-actions">
-        <button type="button" className="tb-btn tb-btn-outline" onClick={() => onInvite(trip)}>
-          <UserPlus size={16} aria-hidden="true" /> Invite
-        </button>
+        {trip.role === "OWNER" && (
+          <button
+            type="button"
+            className="tb-btn tb-btn-outline"
+            onClick={() => onInvite(trip)}
+          >
+            <UserPlus size={16} aria-hidden="true" /> Invite
+          </button>
+        )}
         <button type="button" className="tb-btn tb-btn-primary" onClick={() => onOpen(trip)}>
           Open <ArrowRight size={16} aria-hidden="true" />
         </button>
@@ -227,8 +257,146 @@ function WelcomeScreen({ setView, sharedTrips, onOpenTrip, onInvite }) {
   );
 }
 
-function ShareScreen({ trips, selectedTrip, chooseTrip, onBack, copyPreview,
-  copyState, onCreateSharedTrip, isShared, tripsLoading, tripsError }) {
+function InviteLinkPanel({ trip, onInvitationCreated }) {
+  const [role, setRole] = useState("VIEWER");
+  const [inviteLink, setInviteLink] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [copyState, setCopyState] = useState("idle");
+  const [error, setError] = useState("");
+
+  async function generateLink() {
+    if (trip.role !== "OWNER" || generating || inviteLink) {
+      return;
+    }
+
+    setGenerating(true);
+    setError("");
+
+    try {
+      const invitation = await createTripInvitation(
+        trip.id,
+        role
+      );
+
+      setInviteLink(
+        window.location.origin + invitation.invitePath
+      );
+      onInvitationCreated(trip.id);
+    } catch (err) {
+      setError(
+        err.message || "Unable to create invitation."
+      );
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopyState("copied");
+    } catch {
+      setCopyState("error");
+    }
+  }
+
+  return (
+    <div className="st-panel st-invite-panel">
+      <div className="st-invite-icon">
+        <Link2 size={24} />
+      </div>
+
+      <p className="st-eyebrow">INVITE YOUR CREW</p>
+
+      <h2>Create an invitation</h2>
+
+      <p className="st-subtle">
+        Invite someone to join {trip.title}.
+        Choose their access permissions below.
+      </p>
+
+      <label htmlFor="invite-role">
+        Member permissions
+      </label>
+
+      <select
+        id="invite-role"
+        value={role}
+        onChange={(event) => setRole(event.target.value)}
+        disabled={generating || Boolean(inviteLink)}
+      >
+        <option value="VIEWER">Viewer</option>
+        <option value="EDITOR">Editor</option>
+      </select>
+
+      <p className="st-subtle">
+        {role === "EDITOR"
+          ? "Can view and edit shared trip details."
+          : "Can view shared trip details."}
+      </p>
+
+      {!inviteLink && (
+        <button
+          className="st-button st-button-primary st-button-full"
+          type="button"
+          onClick={generateLink}
+          disabled={generating}
+        >
+          <Link2 size={18} />
+
+          {generating
+            ? "Generating invitation..."
+            : "Generate invitation link"}
+        </button>
+      )}
+
+      {inviteLink && (
+        <>
+          <div
+            className="st-link-preview"
+            style={{ overflowWrap: "anywhere" }}
+          >
+            {inviteLink}
+          </div>
+
+          <button
+            className="st-button st-button-primary st-button-full"
+            type="button"
+            onClick={copyLink}
+          >
+            {copyState === "copied"
+              ? <Check size={18} />
+              : <Copy size={18} />}
+
+            {copyState === "copied"
+              ? "Invitation copied"
+              : "Copy invitation link"}
+          </button>
+        </>
+      )}
+
+      {copyState === "error" && (
+        <p className="st-error" role="status">
+          Clipboard unavailable. Copy the link manually.
+        </p>
+      )}
+
+      {error && (
+        <p className="st-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <p className="st-disclaimer">
+        Each invitation link can be used once
+        and expires after seven days.
+      </p>
+    </div>
+  );
+}
+
+function ShareScreen({ trips, selectedTrip, chooseTrip,
+  onBack, tripsLoading, tripsError, onInvitationCreated, }) {
   return (
     <section>
       <ScreenHeading
@@ -316,66 +484,11 @@ function ShareScreen({ trips, selectedTrip, chooseTrip, onBack, copyPreview,
         </div>
 
         {selectedTrip && (
-          <div className="st-panel st-invite-panel">
-            <div className="st-invite-icon">
-              <Link2 size={24} />
-            </div>
-
-            <p className="st-eyebrow">ONE LINK FOR YOUR CREW</p>
-            <h2>Invitation preview</h2>
-
-            <p className="st-subtle">
-              This is a preview of a shareable link.
-              Real invitations are not available yet.
-            </p>
-
-            <div
-              className="st-link-preview"
-              title={`${window.location.origin}/shared-trips?preview=${encodeURIComponent(selectedTrip.id)}`}
-            >
-              {window.location.host}/shared-trips?preview={selectedTrip.id}
-            </div>
-
-            <button
-              className="st-button st-button-primary st-button-full"
-              type="button"
-              onClick={copyPreview}
-            >
-              {copyState === "copied" ? (
-                <Check size={18} />
-              ) : (
-                <Copy size={18} />
-              )}
-
-              {copyState === "copied"
-                ? "Preview link copied"
-                : "Copy preview link"}
-            </button>
-
-            <button
-              className="st-button st-button-outline st-button-full"
-              type="button"
-              onClick={onCreateSharedTrip}
-              disabled={isShared}
-            >
-              <Users size={18} />
-              {isShared
-                ? "Already added to Shared Trips"
-                : "Add to Shared Trips (preview)"}
-            </button>
-
-            {copyState === "error" && (
-              <p className="st-error" role="status">
-                Clipboard access is unavailable.
-              </p>
-            )}
-
-            <p className="st-disclaimer">
-              <Eye size={15} />
-              Frontend preview only. Invitations and shared
-              access are not implemented yet.
-            </p>
-          </div>
+          <InviteLinkPanel
+            key={selectedTrip.id}
+            trip={selectedTrip}
+            onInvitationCreated={onInvitationCreated}
+          />
         )}
       </div>
     </section>
@@ -442,7 +555,6 @@ function DetailScreen({ trip, onBack, onShare }) {
   const [savings, setSavings] = useState(null);
   const [savingsLoading, setSavingsLoading] = useState(true);
   const [savingsError, setSavingsError] = useState("");
-  const [currentUser, setCurrentUser] = useState(null);
   const [selectedContributor, setSelectedContributor] = useState("all");
 
   useEffect(() => {
@@ -463,36 +575,24 @@ function DetailScreen({ trip, onBack, onShare }) {
     return () => { active = false; };
   }, [trip.id]);
 
-  useEffect(() => {
-    let active = true;
-    getProfile()
-      .then((profile) => {
-        if (active) setCurrentUser(profile);
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
-
-  const ownerId = "owner";
-  const ownerName = currentUser?.name || "You";
-
-  // Current savings records belong to the trip owner. The backend does
-  // not yet expose per-member contribution attribution. If contributor
-  // fields are added later, this UI will group those records separately.
+  // Group savings using the attribution provided by the backend
   const savingsEntries = useMemo(() => {
     if (!savings) return [];
 
     const history = (savings.contributions ?? []).map((entry) => {
-      const recordedId = entry.contributorId;
-      const belongsToOwner = recordedId == null || (
-        currentUser?.id != null && String(recordedId) === String(currentUser.id)
-      );
+      const addedByYou = entry.addedByYou === true;
+
       return {
         id: `savings-${entry.id}`,
-        contributorId: belongsToOwner ? ownerId : String(recordedId),
-        contributorName: belongsToOwner
-          ? ownerName
-          : (entry.contributorName || `Traveler ${recordedId}`),
+
+        contributorId: addedByYou
+          ? "self"
+          : "other",
+
+        contributorName: addedByYou
+          ? "You"
+          : "Other contributions",
+
         amount: Number(entry.amount) || 0,
         date: entry.date || null,
         description: entry.description || "Savings contribution",
@@ -501,19 +601,21 @@ function DetailScreen({ trip, onBack, onShare }) {
     });
 
     const initial = Number(savings.initialSavedAmount) || 0;
+
     if (initial > 0) {
       history.push({
         id: "initial-savings",
-        contributorId: ownerId,
-        contributorName: ownerName,
+        contributorId: "initial",
+        contributorName: "Starting balance",
         amount: initial,
         date: null,
         description: "Already saved when the savings goal was created",
         initial: true,
       });
     }
+
     return history;
-  }, [savings, currentUser, ownerId, ownerName]);
+  }, [savings]);
 
   const contributors = useMemo(() => {
     const groups = new Map();
@@ -592,7 +694,21 @@ function DetailScreen({ trip, onBack, onShare }) {
           <div className="st-detail-labels"><span className="st-status-inverse">{trip.status}</span><span><CalendarDays size={15} /> {dateRange(trip)}</span></div>
           <h1>{trip.title}</h1>
           <p><MapPin size={17} />{trip.destination}</p>
-          <div className="st-detail-crew"><AvatarStack members={trip.members} /><span>{trip.members.length === 0 ? "Just you so far" : `${trip.members.length} traveler${trip.members.length === 1 ? "" : "s"} planning together`}</span><button type="button" onClick={onShare}><UserPlus size={17} /> Invite more</button></div>
+          <div className="st-detail-crew">
+            <AvatarStack members={trip.members} />
+
+            <span>
+              {trip.members.length === 1
+                ? "Just you so far"
+                : `${trip.members.length} travelers planning together`}
+            </span>
+
+            {trip.role === "OWNER" && (
+              <button type="button" onClick={onShare}>
+                <UserPlus size={17} /> Invite more
+              </button>
+            )}
+          </div>
         </div>
 
         {photo?.photographerUrl && photo?.unsplashUrl && (
@@ -659,7 +775,7 @@ function DetailScreen({ trip, onBack, onShare }) {
 
             <p>
               {selectedPerson
-                ? `Savings recorded for ${selectedPerson.name}.`
+                ? `Showing contributions: ${selectedPerson.name}.`
                 : "Savings recorded in Budget & Savings."}
             </p>
 
@@ -727,7 +843,11 @@ function DetailScreen({ trip, onBack, onShare }) {
                     </div>
                     <p className="st-activity-details">{activity.details}</p>
                     <div className="st-activity-footer">
-                      by {activity.actor}
+                      {activity.actor === "You"
+                        ? "Added by you"
+                        : activity.actor === "Starting balance"
+                          ? "Starting balance"
+                          : "Contributor not identified"}
                       {activity.amount != null && (
                         <strong>+{money(activity.amount, trip.currency)}</strong>
                       )}
@@ -746,12 +866,28 @@ function DetailScreen({ trip, onBack, onShare }) {
               {trip.members.map((member, index) => (
                 <div className="st-member" key={member.id}>
                   <span className={`st-avatar st-avatar-${index % 4}`}>{member.initials}</span>
-                  <div className="st-member-info"><strong>{member.name}</strong><span>{member.role} · {member.rsvp}</span></div>
-                  <strong className="st-member-money">{money(member.contribution)}</strong>
+                  <div className="st-member-info">
+                    <strong>
+                      {member.name}{member.you ? " (You)" : ""}
+                    </strong>
+
+                    <span>
+                      {member.role.charAt(0) +
+                        member.role.slice(1).toLowerCase()}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
-            <button className="st-aside-action" type="button" onClick={onShare}><UserPlus size={17} /> Invite more members</button>
+            {trip.role === "OWNER" && (
+              <button
+                className="st-aside-action"
+                type="button"
+                onClick={onShare}
+              >
+                <UserPlus size={17} /> Invite more members
+              </button>
+            )}
           </section>
         </aside>
       </div>
@@ -760,146 +896,214 @@ function DetailScreen({ trip, onBack, onShare }) {
 }
 
 export default function SharedTrips() {
-  const [view, setView] = useState("welcome");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTripId = searchParams.get("tripId");
 
+  const [screen, setScreen] = useState("welcome");
+
+  const view = requestedTripId ? "detail" : screen;
   // Trips loaded from the existing backend
   const [savedTrips, setSavedTrips] = useState([]);
+  const [joinedTrips, setJoinedTrips] = useState([]);
+  const [membersByTrip, setMembersByTrip] = useState({});
+  const [pendingByTrip, setPendingByTrip] = useState({});
   const [tripsLoading, setTripsLoading] = useState(true);
   const [tripsError, setTripsError] = useState("");
 
-  // Temporary frontend-only shared trip selections
-  const [sharedTripIds, setSharedTripIds] = useState(() => {
-    try {
-      const stored = JSON.parse(
-        localStorage.getItem("sharedTripPreviewIds") || "[]"
-      );
-      return Array.isArray(stored) ? stored : [];
-    } catch {
-      return [];
-    }
-  });
-
   const [selectedTripId, setSelectedTripId] = useState(null);
-  const [copyState, setCopyState] = useState("idle");
 
-  // Load trips already created by the logged-in user
+  // Load owned trips, joined trips and actual trip members
   useEffect(() => {
     let active = true;
 
-    getBudgetOverview()
-      .then((data) => {
+    async function loadTrips() {
+      try {
+        const [ownedData, joinedData] = await Promise.all([
+          getBudgetOverview(),
+          listSharedTrips(),
+        ]);
+
+        const owned = Array.isArray(ownedData)
+          ? ownedData
+          : [];
+
+        const joined = Array.isArray(joinedData)
+          ? joinedData
+          : [];
+
+        const tripIds = [
+          ...new Set([
+            ...owned.map((trip) => trip.tripId),
+            ...joined.map((trip) => trip.id),
+          ]),
+        ];
+
+        const memberEntries = await Promise.all(
+          tripIds.map(async (tripId) => {
+            const members = await listTripMembers(tripId);
+
+            return [
+              String(tripId),
+              Array.isArray(members) ? members : [],
+            ];
+          })
+        );
+
+        // Retrieve pending invitations for owned trips only
+        const pendingEntries = await Promise.all(
+          owned.map(async (trip) => {
+            const invitations = await listTripInvitations(
+              trip.tripId
+            );
+
+            const pending = Array.isArray(invitations)
+              ? invitations.filter(
+                (invite) => invite.status === "PENDING"
+              )
+              : [];
+
+            return [
+              String(trip.tripId),
+              pending.length,
+            ];
+          })
+        );
+
+        const joinedWithFinances = await Promise.all(
+          joined.map(async (trip) => {
+            const [budget, savings] = await Promise.all([
+              getBudget(trip.id),
+              getSavings(trip.id),
+            ]);
+
+            return {
+              ...trip,
+              budgetTotal: budget?.totalBudget ?? null,
+              savedAmount: savings?.savedAmount ?? 0,
+            };
+          })
+        );
+
         if (active) {
-          setSavedTrips(Array.isArray(data) ? data : []);
+          setSavedTrips(owned);
+          setJoinedTrips(joinedWithFinances);
+          setMembersByTrip(
+            Object.fromEntries(memberEntries)
+          );
+
+          setPendingByTrip(
+            Object.fromEntries(pendingEntries)
+          );
         }
-      })
-      .catch((error) => {
+      } catch (error) {
         if (active) {
-          setTripsError(error.message);
+          setTripsError(
+            error.message || "Unable to load shared trips."
+          );
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) {
           setTripsLoading(false);
         }
-      });
+      }
+    }
+
+    loadTrips();
 
     return () => {
       active = false;
     };
   }, []);
 
-  // Save preview selections locally
-  useEffect(() => {
-    localStorage.setItem(
-      "sharedTripPreviewIds",
-      JSON.stringify(sharedTripIds)
-    );
-  }, [sharedTripIds]);
+  // Adapt owned and joined trips to the existing UI
+  const availableTrips = useMemo(() => {
+    const owned = savedTrips.map((trip) => ({
+      ...trip,
+      id: trip.tripId,
+      role: "OWNER",
+    }));
 
-  // Adapt real trip fields to the existing UI
-  const availableTrips = useMemo(
-    () =>
-      savedTrips.map((trip) => ({
-        ...trip,
-        id: trip.tripId,
-        title: trip.name,
-        status: "planning",
+    const allTrips = [...owned, ...joinedTrips];
 
-        // Real budget and savings data
-        budget:
-          trip.budgetTotal == null
-            ? null
-            : Number(trip.budgetTotal),
+    return allTrips.map((trip) => ({
+      ...trip,
+      title: trip.name,
+      status: "planning",
 
-        savedAmount: Number(trip.savedAmount ?? 0),
-        currency: trip.currency || "USD",
+      budget:
+        trip.budgetTotal == null
+          ? null
+          : Number(trip.budgetTotal),
 
-        // Collaboration backend not implemented yet
-        members: [],
-        plans: [],
-        activities: []
-      })),
-    [savedTrips]
+      savedAmount: Number(trip.savedAmount ?? 0),
+      currency: trip.currency || "USD",
+
+      members: (membersByTrip[String(trip.id)] ?? [])
+        .map((member) => ({
+          id: member.userId,
+          name: member.name,
+          initials: initials(member.name),
+          role: member.role,
+          joinedAt: member.joinedAt,
+          you: member.you,
+          email: member.email,
+        })),
+
+      plans: [],
+      activities: [],
+    }));
+  }, [savedTrips, joinedTrips, membersByTrip]);
+
+  // Find the exact trip requested through the URL
+  const detailTrip = availableTrips.find(
+    (trip) => String(trip.id) === requestedTripId
+  ) || null;
+
+  // Trips joined through invitations or owned with other members
+  const sharedTrips = availableTrips.filter(
+    (trip) =>
+      trip.role !== "OWNER" ||
+      trip.members.some(
+        (member) => member.role !== "OWNER"
+      ) ||
+      (pendingByTrip[String(trip.id)] ?? 0) > 0
   );
 
-  // Currently selected real trip
-  const selectedTrip = useMemo(
-    () =>
-      availableTrips.find(
-        (trip) => String(trip.id) === String(selectedTripId)
-      ) || availableTrips[0] || null,
-    [availableTrips, selectedTripId]
+  // Only owned trips can be used to invite new members
+  const ownedTrips = availableTrips.filter(
+    (trip) => trip.role === "OWNER"
   );
 
-  // Only trips the user has selected for sharing
-  const sharedTrips = availableTrips.filter((trip) =>
-    sharedTripIds.some(
-      (id) => String(id) === String(trip.id)
-    )
-  );
+  // Only select owned trips for the invitation screen
+  const selectedTrip = ownedTrips.find(
+    (trip) => String(trip.id) === String(selectedTripId)
+  ) || ownedTrips[0] || null;
+
+  // Update the pending invitation count after successful creation
+  function handleInvitationCreated(tripId) {
+    setPendingByTrip((previous) => ({
+      ...previous,
+      [String(tripId)]:
+        (previous[String(tripId)] ?? 0) + 1,
+    }));
+  }
 
   function navigate(nextView) {
-    setView(nextView);
-    setCopyState("idle");
+    setScreen(nextView);
+
+    if (requestedTripId) {
+      setSearchParams({}, { replace: true });
+    }
+
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function openTrip(trip) {
-    setSelectedTripId(trip.id);
-    navigate("detail");
-  }
+    setSearchParams({
+      tripId: String(trip.id),
+    });
 
-  async function copyPreview() {
-    if (!selectedTrip) return;
-
-    const link =
-      `${window.location.origin}/shared-trips?preview=` +
-      encodeURIComponent(selectedTrip.id);
-
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("Clipboard unavailable");
-      }
-
-      await navigator.clipboard.writeText(link);
-      setCopyState("copied");
-    } catch {
-      setCopyState("error");
-    }
-  }
-
-  function createSharedTrip() {
-    if (!selectedTrip) return;
-
-    const id = String(selectedTrip.id);
-
-    setSharedTripIds((previous) =>
-      previous.some((storedId) => String(storedId) === id)
-        ? previous
-        : [...previous, id]
-    );
-
-    navigate("welcome");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   return (
@@ -910,7 +1114,19 @@ export default function SharedTrips() {
 
       <main className="dashboard-main shared-trips-main">
 
-        {view === "welcome" && (
+        {tripsLoading && (
+          <p className="st-subtle" role="status">
+            Loading your shared trips...
+          </p>
+        )}
+
+        {tripsError && (
+          <p className="st-error" role="alert">
+            {tripsError}
+          </p>
+        )}
+
+        {view === "welcome" && !tripsLoading && !tripsError && (
           <WelcomeScreen
             setView={navigate}
             sharedTrips={sharedTrips}
@@ -924,37 +1140,50 @@ export default function SharedTrips() {
 
         {view === "share" && (
           <ShareScreen
-            trips={availableTrips}
+            trips={ownedTrips}
             selectedTrip={selectedTrip}
-            chooseTrip={(id) => {
-              setSelectedTripId(id);
-              setCopyState("idle");
-            }}
+            chooseTrip={setSelectedTripId}
             onBack={() => navigate("welcome")}
-            copyPreview={copyPreview}
-            copyState={copyState}
-            onCreateSharedTrip={createSharedTrip}
-            isShared={
-              selectedTrip
-                ? sharedTripIds.some(
-                  (id) =>
-                    String(id) === String(selectedTrip.id)
-                )
-                : false
-            }
             tripsLoading={tripsLoading}
             tripsError={tripsError}
+            onInvitationCreated={handleInvitationCreated}
+          />
+        )}
+        {view === "detail" && detailTrip && (
+          <DetailScreen
+            key={detailTrip.id}
+            trip={detailTrip}
+            onBack={() => navigate("welcome")}
+            onShare={() => {
+              if (detailTrip.role !== "OWNER") return;
+
+              setSelectedTripId(detailTrip.id);
+              navigate("share");
+            }}
           />
         )}
 
-        {view === "detail" && selectedTrip && (
-          <DetailScreen
-            key={selectedTrip.id}
-            trip={selectedTrip}
-            onBack={() => navigate("welcome")}
-            onShare={() => navigate("share")}
-          />
-        )}
+        {view === "detail" &&
+          !tripsLoading &&
+          !tripsError &&
+          !detailTrip && (
+            <section className="st-empty">
+              <h2 className="tb-wide">Trip unavailable</h2>
+
+              <p>
+                This trip does not exist or you no longer
+                have access to it.
+              </p>
+
+              <button
+                type="button"
+                className="tb-btn tb-btn-primary"
+                onClick={() => navigate("welcome")}
+              >
+                Back to Shared Trips
+              </button>
+            </section>
+          )}
 
       </main>
     </div>
