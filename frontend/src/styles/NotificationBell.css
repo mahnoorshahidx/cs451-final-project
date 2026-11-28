@@ -120,13 +120,17 @@
     font-size: 13px;
   }
   
-  /* Mobile layout */
-  @media (max-width: 600px) {
-    .notification-dropdown {
-      width: 290px;
-      padding: 16px;
-    }
+/* Mobile layout */
+@media (max-width: 600px) {
+  .notification-dropdown {
+    left: 0;
+    right: auto;
+    width: 290px;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
+    padding: 16px;
   }
+}
 
 
 /* Position the notification badge */
@@ -251,4 +255,22 @@
 .notification-bell:focus-visible {
   outline: 3px solid var(--tb-blue);
   outline-offset: 2px;
+}
+
+
+/* Match notification dropdown to current theme */
+.notification-dropdown,
+[data-theme="dark"] .notification-dropdown {
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+}
+
+.notification-dropdown h3,
+[data-theme="dark"] .notification-dropdown h3 {
+  color: var(--tb-text);
+}
+
+.notification-empty,
+[data-theme="dark"] .notification-empty {
+  color: var(--tb-text);
 }

@@ -315,3 +315,43 @@
   cursor: pointer;
 }
 .login-back-button:hover { color: var(--tb-text); }
+
+
+/* ---------- Mobile two-step sign-in ---------- */
+
+@media (max-width: 600px) {
+  .login-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-right {
+    min-width: 0;
+    padding: 12px 20px 24px;
+  }
+
+  .login-container {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .login-form,
+  .login-form input {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .login-subtitle {
+    overflow-wrap: anywhere;
+  }
+
+  .login-form .login-code-input {
+    font-size: 24px;
+    letter-spacing: 0.3em;
+    padding: 14px 8px;
+  }
+
+  .login-container h1 {
+    font-size: 28px;
+  }
+}

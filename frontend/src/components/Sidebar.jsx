@@ -13,6 +13,8 @@ import {
   Users,
   Wallet,
   Landmark,
+  Menu,
+  X,
 } from "lucide-react";
 import { clearSession } from "../api/client";
 import TripbudgetMark from "./TripbudgetMark";
@@ -30,15 +32,32 @@ const menuItems = [
 
 function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const closeMobileMenu = () => setMobileOpen(false);
 
   const linkClass = ({ isActive }) => `sidebar-link ${isActive ? "active" : ""}`;
 
   return (
-    <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
+    <aside className={`sidebar ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
       <div className="sidebar-header">
-        <NavLink to="/dashboard" className="sidebar-brand" title="Tripbudget home">
+        <button
+          type="button"
+          className="sidebar-mobile-toggle"
+          onClick={() => setMobileOpen(!mobileOpen)}
+          aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={mobileOpen}
+        >
+          {mobileOpen ? <X size={24} /> : <Menu size={24} />}
+        </button>
+        <NavLink
+            to="/dashboard"
+            className="sidebar-brand"
+            title="Tripbudget home"
+            onClick={closeMobileMenu}
+          >
           <TripbudgetMark />
-          {!collapsed && <span className="tb-wide">Tripbudget</span>}
+          <span className="tb-wide">Tripbudget</span>
         </NavLink>
 
         <button
@@ -56,30 +75,41 @@ function Sidebar() {
           <NavLink
             key={path}
             to={path}
-            title={collapsed ? name : undefined}
+            title={name}
+            aria-label={name}
             className={linkClass}
+            onClick={closeMobileMenu}
           >
             <Icon className="sidebar-icon" size={19} strokeWidth={2} aria-hidden="true" />
-            {!collapsed && <span>{name}</span>}
+             <span>{name}</span>
           </NavLink>
         ))}
       </nav>
 
       <div className="sidebar-footer">
-        <NavLink to="/settings" title={collapsed ? "Settings" : undefined} className={linkClass}>
+        <NavLink
+          to="/settings"
+          title="Settings"
+          aria-label="Settings"
+          className={linkClass}
+          onClick={closeMobileMenu}
+        >
           <Settings className="sidebar-icon" size={19} strokeWidth={2} aria-hidden="true" />
-          {!collapsed && <span>Settings</span>}
+          <span>Settings</span>
         </NavLink>
 
         {/* Logging out clears the saved token, then goes back to the landing page */}
         <NavLink
           to="/"
-          onClick={clearSession}
+          onClick={() => {
+            closeMobileMenu();
+            clearSession();
+          }}
           title={collapsed ? "Log out" : undefined}
           className="sidebar-link sidebar-logout"
         >
           <LogOut className="sidebar-icon" size={19} strokeWidth={2} aria-hidden="true" />
-          {!collapsed && <span>Log out</span>}
+          <span>Log out</span>
         </NavLink>
       </div>
     </aside>

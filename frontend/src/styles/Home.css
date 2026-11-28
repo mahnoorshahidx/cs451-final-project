@@ -446,15 +446,139 @@
 
 @media (max-width: 700px) {
   .dashboard-main.home-main {
-    padding: 24px 18px 40px;
+    padding: 20px 16px 28px;
+    gap: 20px;
+  }
+
+  .home-header {
+    gap: 12px;
+  }
+
+  .home-greeting {
+    gap: 6px;
+  }
+
+  .home-greeting h1 {
+    font-size: 22px;
+    line-height: 1.15;
+  }
+
+  .home-greeting .tb-kicker {
+    font-size: 10px;
+  }
+
+  .home-header-actions {
+    gap: 8px;
+  }
+
+  .home-header-actions .tb-btn {
+    min-height: 40px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  .home-top,
+  .home-side {
+    gap: 14px;
   }
 
   .home-next {
-    min-height: 460px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 14px;
+    gap: 16px;
+    border-radius: 20px;
+  }
+
+  .home-next-title {
+    position: relative;
+    inset: auto;
+    padding: 24px 0 12px;
+    gap: 6px;
+  }
+
+  .home-next-title .tb-kicker {
+    font-size: 10px;
+  }
+
+  .home-next-city {
+    font-size: 32px;
+    overflow-wrap: anywhere;
+  }
+
+  .home-next-title .tb-serif {
+    font-size: 18px;
+  }
+
+  .home-next-strip {
+    position: relative;
+    inset: auto;
+    padding: 14px;
+    gap: 12px;
+    border-radius: 16px;
   }
 
   .home-next-countdown {
     border-right: 0;
     padding-right: 0;
+    font-size: 12px;
+  }
+
+  .home-next-countdown .tb-num {
+    font-size: 24px;
+  }
+
+  .home-next-savings {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .home-next-savings-row {
+    font-size: 12px;
+  }
+
+  .home-next-action {
+    width: 100%;
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  .home-totals {
+    padding: 18px;
+    gap: 10px;
+  }
+
+  .home-totals-amount .tb-num {
+    font-size: 28px;
+  }
+
+  .home-totals-head .tb-kicker {
+    font-size: 10px;
+  }
+
+  .home-section-head h2 {
+    font-size: 15px;
+  }
+
+  .home-trip-grid {
+    gap: 16px;
+  }
+
+  .home-trip-photo {
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+  }
+
+  .home-trip-city {
+    font-size: 20px;
+  }
+
+  .home-next-empty {
+    padding: 24px;
+  }
+
+  .home-next-empty h2 {
+    font-size: 26px;
   }
 }

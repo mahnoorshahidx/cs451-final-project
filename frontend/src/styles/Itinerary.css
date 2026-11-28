@@ -3098,3 +3098,325 @@
   background: var(--tb-warning-bg);
   color: var(--tb-warning-fg);
 }
+
+
+/* Mobile itinerary wizard */
+@media (max-width: 700px) {
+  .itinerary-page .itinerary-topbar,
+  [data-theme="dark"] .itinerary-page .itinerary-topbar {
+    padding: 12px 16px 0;
+  }
+
+  .itinerary-page .itinerary-progress,
+  [data-theme="dark"] .itinerary-page .itinerary-progress {
+    padding: 12px 16px 0;
+  }
+
+  .itinerary-heading {
+    margin-bottom: 16px;
+  }
+
+  .itinerary-heading h1,
+  [data-theme="dark"] .itinerary-heading h1 {
+    font-size: 22px;
+    line-height: 1.15;
+  }
+
+  .itinerary-heading p {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .itinerary-trip-card,
+  .itinerary-method-card {
+    padding: 12px 14px;
+    min-height: 72px;
+  }
+
+  .itinerary-trip-card strong {
+    font-size: 16px;
+  }
+
+  .itinerary-trip-card span {
+    font-size: 13px;
+  }
+
+  .itinerary-radio {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .itinerary-footer {
+    margin-top: 20px;
+    padding-top: 16px;
+  }
+}
+
+
+@media (max-width: 700px) {
+  .itinerary-page .itinerary-topbar {
+    height: 54px;
+    min-height: 54px;
+  }
+
+  .itinerary-heading {
+    margin-top: 20px;
+    margin-bottom: 16px;
+  }
+
+  .itinerary-trip-list {
+    gap: 10px;
+  }
+
+  .itinerary-trip-card {
+    padding: 12px 14px;
+    min-height: 64px;
+    box-sizing: border-box;
+  }
+
+  .itinerary-trip-info h2 {
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+
+  .itinerary-trip-info p {
+    font-size: 13px;
+    margin-bottom: 0;
+  }
+
+  .itinerary-progress-header {
+    font-size: 12px;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+}
+
+/* Mobile planning method cards */
+@media (max-width: 700px) {
+  .itinerary-method-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    overflow-x: visible;
+    padding: 4px;
+  }
+
+  .itinerary-method-card {
+    min-width: 0;
+    aspect-ratio: auto;
+    min-height: 200px;
+    padding: 16px 10px;
+    gap: 12px;
+    justify-content: flex-start;
+  }
+
+  .itinerary-method-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+
+  .itinerary-method-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .itinerary-method-info {
+    gap: 8px;
+    width: 100%;
+  }
+
+  .itinerary-method-info strong {
+    font-size: 15px;
+  }
+
+  .itinerary-method-info > span {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 700px) {
+  .itinerary-page .itinerary-topbar {
+    height: 54px;
+    min-height: 54px;
+  }
+
+  .itinerary-heading {
+    margin-top: 20px;
+    margin-bottom: 16px;
+  }
+
+  .itinerary-trip-list {
+    gap: 10px;
+  }
+
+  .itinerary-trip-card {
+    padding: 12px 14px;
+    min-height: 64px;
+    box-sizing: border-box;
+  }
+
+  .itinerary-trip-info h2 {
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+
+  .itinerary-trip-info p {
+    font-size: 13px;
+    margin-bottom: 0;
+  }
+
+  .itinerary-progress-header {
+    font-size: 12px;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+}
+
+
+/* Mobile manual itinerary layout */
+@media (max-width: 700px) {
+  .manual-itinerary-layout {
+    grid-template-rows: auto auto;
+    align-items: start;
+    flex: none;
+    overflow: visible;
+  }
+
+  .manual-itinerary-layout > .itcal {
+    height: auto;
+  }
+
+  .itcal-month-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    min-width: 0;
+    width: 100%;
+  }
+
+  .itcal-month-cell {
+    min-height: 48px;
+    padding: 4px 2px;
+  }
+
+  .itcal-month-weekday {
+    font-size: 11px;
+    padding: 8px 0;
+  }
+
+  .itcal-month-date {
+    margin: 0 auto 3px;
+  }
+
+  .itcal-month-pill,
+  .itcal-more {
+    font-size: 9px;
+    padding: 2px;
+    text-overflow: ellipsis;
+  }
+
+  .manual-itinerary-panel {
+    height: auto;
+    min-height: 0;
+  }
+
+  .manual-itinerary-activity-list {
+    flex: none;
+    overflow-y: visible;
+  }
+
+  .manual-ai-bar {
+    padding: 14px;
+    gap: 10px;
+  }
+
+  .manual-ai-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .manual-ai-text {
+    flex: 1 1 0;
+  }
+
+  .manual-ai-text strong {
+    font-size: 13px;
+  }
+
+  .manual-ai-text span {
+    font-size: 12px;
+  }
+
+  .manual-ai-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .manual-ai-actions button {
+    flex: 1 1 auto;
+    font-size: 12px;
+    padding: 10px 12px;
+  }
+}
+
+/* Mobile week and day calendar */
+@media (max-width: 700px) {
+  .manual-itinerary-layout > .itcal {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .manual-itinerary-layout > .itcal .itcal-scroll {
+    position: relative;
+    isolation: isolate;
+    max-height: 420px;
+    overflow: auto;
+    flex: 0 1 auto;
+  }
+
+  .itcal-timeline--day {
+    grid-template-columns: 48px minmax(0, 1fr);
+    min-width: 0;
+    width: 100%;
+  }
+
+  .itcal-timeline--week {
+    grid-template-columns: 48px repeat(7, minmax(130px, 1fr));
+    min-width: 958px;
+  }
+}
+
+/* Mobile activity form scrolling */
+@media (max-width: 700px) {
+  .manual-itinerary {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+
+  .manual-itinerary-panel {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .manual-itinerary-form {
+    flex: none;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .manual-itinerary-form > * {
+    flex-shrink: 0;
+  }
+
+  .manual-itinerary-activity-list {
+    overflow: visible;
+  }
+
+  .itinerary-main--manual .itinerary-footer {
+    position: static;
+    flex-shrink: 0;
+  }
+}

@@ -423,7 +423,93 @@
 
 @media (max-width: 700px) {
   .dashboard-main.mytrips-main {
-    padding: 24px 18px 40px;
+    padding: 18px 16px 28px;
+    gap: 22px;
+  }
+
+  .mytrips-header {
+    gap: 12px;
+  }
+
+  .mytrips-title {
+    gap: 6px;
+  }
+
+  .mytrips-title h1 {
+    font-size: 26px;
+  }
+
+  .mytrips-title p {
+    font-size: 14px;
+  }
+
+  .mytrips-header .tb-btn {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+
+  .mytrips-group {
+    gap: 12px;
+  }
+
+  .mytrips-group-title {
+    font-size: 14px;
+  }
+
+  .mytrips-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .mytrip-photo {
+    aspect-ratio: 2.5 / 1;
+  }
+
+  .mytrip-place {
+    font-size: 22px;
+    left: 14px;
+    bottom: 12px;
+  }
+
+  .mytrip-body {
+    padding: 12px 14px;
+    gap: 8px;
+  }
+
+  .mytrip-body h3 {
+    font-size: 16px;
+  }
+
+  .mytrip-details {
+    font-size: 12px;
+    gap: 6px 12px;
+  }
+
+  .mytrip-actions {
+    padding-top: 8px;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .mytrip-link {
+    font-size: 13px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .mytrip-delete {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mytrips-empty {
+    padding: 22px;
+  }
+
+  .mytrips-empty h2 {
+    font-size: 26px;
   }
 }
 

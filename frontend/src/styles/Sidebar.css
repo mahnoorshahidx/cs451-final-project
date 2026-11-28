@@ -161,40 +161,119 @@
   color: var(--tb-coral);
 }
 
-/* ---------- Small screens ---------- */
+/* ---------- Responsive navigation ---------- */
+
+.sidebar-mobile-toggle {
+  display: none;
+}
+
+.sidebar.collapsed .sidebar-brand .tb-wide,
+.sidebar.collapsed .sidebar-link span {
+  display: none;
+}
+
+/* ---------- Mobile navigation ---------- */
 
 @media (max-width: 700px) {
+  .dashboard-page,
+  .create-trip-layout,
+  .bd-page {
+    flex-direction: column;
+  }
+
+  .dashboard-sidebar,
+  .bd-sidebar {
+    width: 100%;
+    min-height: 0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
   .sidebar,
   .sidebar.collapsed {
-    width: 76px;
-    min-width: 76px;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    padding: 12px 16px;
+    gap: 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--tb-border);
   }
 
-  .sidebar .sidebar-brand .tb-wide,
-  .sidebar .sidebar-link span {
-    display: none;
-  }
-
-  .sidebar .sidebar-header {
-    flex-direction: column;
+  .sidebar .sidebar-header,
+  .sidebar.collapsed .sidebar-header {
+    flex-direction: row;
+    justify-content: flex-start;
     padding: 0;
+    gap: 12px;
   }
 
-  /* Always slim on phones, so the collapse button has nothing to do */
+  .sidebar-mobile-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border: 1px solid var(--tb-border);
+    border-radius: 10px;
+    background: var(--tb-surface);
+    color: var(--tb-text);
+    cursor: pointer;
+  }
+
+  .sidebar-mobile-toggle:focus-visible {
+    outline: 3px solid var(--tb-blue);
+    outline-offset: 2px;
+  }
+
   .sidebar .sidebar-toggle {
     display: none;
   }
 
-  .sidebar .sidebar-link {
-    justify-content: center;
-    padding: 0;
+  .sidebar .sidebar-nav,
+  .sidebar .sidebar-footer {
+    display: none;
+  }
+
+  .sidebar.mobile-open .sidebar-nav,
+  .sidebar.mobile-open .sidebar-footer {
+    display: flex;
+  }
+
+  .sidebar.collapsed .sidebar-brand .tb-wide,
+  .sidebar.collapsed .sidebar-link span {
+    display: inline;
+  }
+
+  .sidebar .sidebar-link,
+  .sidebar.collapsed .sidebar-link {
+    justify-content: flex-start;
+    padding: 0 14px;
+    min-height: 44px;
+  }
+
+  .sidebar.mobile-open {
+    max-height: 100dvh;
+    overflow-y: auto;
+  }
+
+  .dashboard-main,
+  .create-trip-main,
+  .bd-main {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar,
   .sidebar-link,
-  .sidebar-toggle {
+  .sidebar-toggle,
+  .sidebar-mobile-toggle {
     transition: none;
   }
 }

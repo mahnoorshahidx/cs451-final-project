@@ -483,14 +483,36 @@
     display: none;
   }
 
-  .landing-nav {
-    gap: 12px;
-    flex-wrap: nowrap;
-  }
+.landing-nav {
+  gap: 8px;
+  flex-wrap: nowrap;
+  padding: 16px;
+}
 
-  .landing-auth .tb-btn {
-    padding: 0 14px;
-  }
+.landing-brand {
+  font-size: 13px;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.landing-brand svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.landing-auth {
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.landing-auth .tb-btn {
+  padding: 0 12px;
+  font-size: 13px;
+  min-height: 44px;
+  white-space: nowrap;
+}
 
   .landing-hero {
     gap: 40px;
