@@ -21,6 +21,8 @@ import {
 } from "../lib/itineraryPreferences";
 import ConfirmDialog from "./ConfirmDialog";
 import { todayIso } from "../lib/formatDate";
+import { canEditTrip } from "../lib/tripPermissions";
+
 import "../styles/Itinerary.css";
 
 // Most days regenerated in one go (each 14 days is one AI request)
@@ -145,6 +147,7 @@ function sameActivity(activity, request) {
 // onGenerated(activities): called with activities the AI added here, so the create flow can discard them.
 // onDeleted(): called after "Delete itinerary".
 export default function ItineraryViewer({ trip, standalone = false, onGenerated, onDeleted }) {
+  const canEdit = canEditTrip(trip);
   const [activities, setActivities] = useState([]);
   const [photo, clearPhoto] = useDestinationPhoto(trip?.destination);
   // Which load finished last ({ key, error }); "loading" while it doesn't match the current key
@@ -213,6 +216,7 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
   });
 
   function beginEditDay(dayKey, events) {
+    if (!canEdit) return;
     if (editDayKey !== null || saving) return;
     setEditDayKey(dayKey);
     setDraftBudgetAdjustments({});
@@ -242,6 +246,7 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
   }
 
   function addDraft() {
+    if (!canEdit) return;
     setDraftItems((current) => [...current, {
       clientKey: `new-${nextDraftKey.current++}`,
       id: null,
@@ -257,6 +262,7 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
   }
 
   function removeDraft(clientKey, adjustBudget) {
+    if (!canEdit) return;
     const draft = draftItems.find(
       (item) => item.clientKey === clientKey
     );
@@ -293,7 +299,7 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
 
   async function saveDay(event) {
     event.preventDefault();
-    if (editDayKey === null || saving) return;
+    if (!canEdit || editDayKey === null || saving) return;
 
     for (const draft of draftItems) {
       if (!draft.title.trim()) {
@@ -381,6 +387,7 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
 
   // Ask the AI for new activities on these days (replacing what's there), a chunk at a time.
   async function regenerateDays(keys) {
+    if (!canEdit) return;
     if (!preferences || keys.length === 0) return;
     const chunks = dayChunks(keys);
     const chosen = new Set(keys);
@@ -425,6 +432,7 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
   }
 
   async function removeItinerary() {
+    if (!canEdit) return;
     setBusy(true);
     setActionError("");
     try {
@@ -504,14 +512,23 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
         )}
       </header>
 
-      {ended && (
+      {!canEdit && (
+        <div className="itinerary-toolbar">
+            <p role="status">
+                You have read-only access to this itinerary.
+                You can view activities but cannot make changes.
+            </p>
+        </div>
+      )}
+
+      {canEdit && ended && (
         <div className="itinerary-toolbar itinerary-toolbar-ended">
           <p>This trip has ended, so AI planning is off. You can still edit or delete activities.</p>
         </div>
       )}
 
       {/* Preferences + whole-itinerary actions */}
-      {!ended && (
+      {canEdit && !ended && (
         <>
       {/* Preferences + whole-itinerary actions */}
       <div className="itinerary-toolbar">
@@ -653,28 +670,30 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
                       )}
                     </p>
                   </div>
-                  <div className="itinerary-viewer-day-actions">
-                    {preferences && !ended && (
+                  {canEdit && (
+                    <div className="itinerary-viewer-day-actions">
+                      {preferences && !ended && (
+                        <button
+                          type="button"
+                          className="itinerary-viewer-edit"
+                          disabled={locked}
+                          onClick={() => setDialog({ type: "days", days: [key] })}
+                          aria-label={`Regenerate Day ${day}`}
+                        >
+                          <RefreshCw size={15} aria-hidden="true" /> {events.length ? "Regenerate" : "Plan with AI"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="itinerary-viewer-edit"
                         disabled={locked}
-                        onClick={() => setDialog({ type: "days", days: [key] })}
-                        aria-label={`Regenerate Day ${day}`}
+                        onClick={() => beginEditDay(key, events)}
+                        aria-label={`Edit all activities for Day ${day}`}
                       >
-                        <RefreshCw size={15} aria-hidden="true" /> {events.length ? "Regenerate" : "Plan with AI"}
+                        <Pencil size={15} aria-hidden="true" /> Edit day
                       </button>
+                        </div>
                     )}
-                    <button
-                      type="button"
-                      className="itinerary-viewer-edit"
-                      disabled={locked}
-                      onClick={() => beginEditDay(key, events)}
-                      aria-label={`Edit all activities for Day ${day}`}
-                    >
-                      <Pencil size={15} aria-hidden="true" /> Edit day
-                    </button>
-                  </div>
                 </header>
 
                 {editDayKey === key ? (

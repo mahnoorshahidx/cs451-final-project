@@ -4,7 +4,8 @@ import { ArrowRight, CalendarDays, Coffee, Crown, Plus, ShieldCheck, SlidersHori
 import Sidebar from "../components/Sidebar";
 import BudgetDonut from "../components/BudgetDonut";
 import ExpenseTracker from "../components/ExpenseTracker";
-import { getBudget, getBudgetOverview } from "../api/api";
+import { getBudget, getBudgetOverview, getTrip, getSavings } from "../api/api";
+import { canEditTrip } from "../lib/tripPermissions";
 import { categoryMeta } from "../lib/budgetCategories";
 import { countdown, daysBetween, envelopes, makeMoney, shortDate, splitTrips } from "../lib/tripMoney";
 import "../styles/Dashboard.css";
@@ -59,7 +60,7 @@ function StatStrip({ trip, budget }) {
   );
 }
 
-function Envelopes({ trip, budget }) {
+function Envelopes({ trip, budget, canEdit }) {
   const editLink = `/trips/${trip.tripId}/edit?tab=budget`;
   const money = makeMoney(budget.currency || trip.currency);
   const { total, items, buffer } = envelopes(budget);
@@ -70,9 +71,11 @@ function Envelopes({ trip, budget }) {
     return (
       <div className="bp-env-empty">
         <p>Your {money(total)} budget isn't split into envelopes yet.</p>
-        <Link to={editLink} className="tb-btn tb-btn-primary">
-          <SlidersHorizontal size={16} aria-hidden="true" /> Set category caps
-        </Link>
+        {canEdit && (
+          <Link to={editLink} className="tb-btn tb-btn-primary">
+            <SlidersHorizontal size={16} aria-hidden="true" /> Set category caps
+          </Link>
+        )}
       </div>
     );
   }
@@ -160,6 +163,8 @@ export default function BudgetPlanner() {
   const [error, setError] = useState("");
   const [budgets, setBudgets] = useState({}); // tripId -> budget | null
   const [budgetError, setBudgetError] = useState("");
+  const [selectedTripDetails, setSelectedTripDetails] = useState(null);
+  const [permissionError, setPermissionError] = useState("");
 
   useEffect(() => {
     getBudgetOverview()
@@ -167,14 +172,87 @@ export default function BudgetPlanner() {
       .catch((err) => setError(err.message || "Could not load your budgets."));
   }, []);
 
-  const { upcoming, past } = splitTrips(overview);
-  const selected = overview
+  const directTrip =
+    tripId &&
+    String(selectedTripDetails?.id) === String(tripId)
+      ? {
+          ...selectedTripDetails,
+          tripId: selectedTripDetails.id,
+        }
+      : null;
+
+  const availableTrips = overview
+    ? directTrip &&
+      !overview.some((t) => String(t.tripId) === String(directTrip.tripId))
+      ? [...overview, directTrip]
+      : overview
+    : directTrip
+      ? [directTrip]
+      : null;
+
+  const { upcoming, past } = splitTrips(availableTrips);
+
+  const selected = availableTrips
     ? tripId
-      ? overview.find((t) => String(t.tripId) === String(tripId))
+      ? availableTrips.find((t) => String(t.tripId) === String(tripId))
       : upcoming[0] ?? past[0]
     : null;
-  const selectedId = selected?.tripId;
+
+  const selectedId = tripId ?? selected?.tripId;
   const budget = selectedId === undefined ? undefined : budgets[selectedId];
+  const canEdit =
+  selectedId != null &&
+  String(selectedTripDetails?.id) === String(selectedId) &&
+  canEditTrip(selectedTripDetails);
+
+  useEffect(() => {
+    setSelectedTripDetails(null);
+    setPermissionError("");
+
+    if (selectedId == null) return;
+
+    let cancelled = false;
+
+    getTrip(selectedId)
+      .then(async (trip) => {
+        if (cancelled) return;
+
+        setSelectedTripDetails(trip);
+
+        if (trip.role !== "OWNER") {
+          try {
+            const savings = await getSavings(selectedId);
+
+            if (!cancelled) {
+              setSelectedTripDetails({
+                ...trip,
+                savingsTarget: savings?.targetAmount ?? null,
+                savedAmount: savings?.savedAmount ?? 0,
+                percentFunded: savings?.percentFunded ?? 0,
+              });
+            }
+          } catch (err) {
+            if (!cancelled) {
+              setPermissionError(
+                err.message || "Could not load shared trip savings."
+              );
+            }
+          }
+        }
+      })
+
+      .catch((err) => {
+        if (!cancelled) {
+          setPermissionError(
+            err.message || "Could not verify trip permissions."
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId]);
 
   // Load the selected trip's budget once; later visits to the tab reuse it
   useEffect(() => {
@@ -209,7 +287,7 @@ export default function BudgetPlanner() {
         {error && <p role="alert" className="error-text">{error}</p>}
         {!overview && !error && <p role="status" className="bp-muted">Loading your budgets...</p>}
 
-        {overview && overview.length === 0 && (
+        {availableTrips && availableTrips.length === 0 && !tripId && (
           <section className="bp-empty tb-card">
             <h2 className="tb-wide">No trips yet</h2>
             <p className="bp-muted">Create a trip and we'll recommend a budget for it.</p>
@@ -219,13 +297,13 @@ export default function BudgetPlanner() {
           </section>
         )}
 
-        {overview && overview.length > 0 && (
+        {((availableTrips && availableTrips.length > 0) || tripId) && (
           <section className="bp-board">
             {/* Trips as tabs along the top of the board */}
             <div className="bp-tabbar">
               <div className="bp-tabs" role="tablist" aria-label="Trips">
                 {upcoming.map((t) => {
-                  const active = t.tripId === selectedId;
+                  const active = String(t.tripId) === String(selectedId);
                   return (
                     <button
                       key={t.tripId}
@@ -262,10 +340,21 @@ export default function BudgetPlanner() {
 
             <div id="bp-panel" role="tabpanel" className="bp-board-body">
               {!selected ? (
-                <p className="bp-muted">
-                  We couldn't find that trip. <Link to="/budget-planner">Show my next trip</Link>
-                </p>
-              ) : (
+                permissionError ? (
+                    <p role="alert" className="error-text">
+                        {permissionError}
+                    </p>
+                ) : tripId ? (
+                    <p role="status" className="bp-muted">
+                        Loading trip details...
+                    </p>
+                ) : (
+                    <p className="bp-muted">
+                        We couldn't find that trip.
+                        <Link to="/budget-planner">Show my next trip</Link>
+                    </p>
+                )
+            ) : (
                 <>
                   <div className="bp-trip-head">
                     <div>
@@ -277,16 +366,33 @@ export default function BudgetPlanner() {
                     </div>
                     {budget && (
                       <div className="bp-trip-actions">
-                        <Link to={editLink} className="tb-btn tb-btn-outline">
-                          <SlidersHorizontal size={16} aria-hidden="true" /> Adjust caps
-                        </Link>
+                        {canEdit && (
+                          <Link to={editLink} className="tb-btn tb-btn-outline">
+                            <SlidersHorizontal size={16} aria-hidden="true" /> Adjust caps
+                          </Link>
+                        )}
                         <Link to={`/savings-planner?trip=${selected.tripId}`} className="tb-btn tb-btn-accent">
-                          {selected.savingsTarget != null ? "View savings" : "Save for this trip"}
+                          {!canEdit || selected.savingsTarget != null
+                            ? "View savings"
+                            : "Save for this trip"}
                           <ArrowRight size={16} aria-hidden="true" />
                         </Link>
                       </div>
                     )}
                   </div>
+
+                  {permissionError && (
+                    <p role="alert" className="error-text">
+                      {permissionError}
+                    </p>
+                  )}
+
+                  {selectedTripDetails?.role === "VIEWER" && (
+                    <p role="status" className="bp-muted">
+                      You have read-only access to this trip.
+                      You can view the budget and expenses but cannot make changes.
+                    </p>
+                  )}
 
                   {budgetError && <p role="alert" className="error-text">{budgetError}</p>}
                   {budget === undefined && !budgetError && <p role="status" className="bp-muted">Loading budget...</p>}
@@ -294,14 +400,22 @@ export default function BudgetPlanner() {
                   {budget === null && (
                     <div className="bp-env-empty">
                       <p>This trip doesn't have a budget yet. We'll suggest one from the destination and dates.</p>
-                      <Link to={editLink} className="tb-btn tb-btn-accent">Set a budget</Link>
+                      {canEdit && (
+                        <Link to={editLink} className="tb-btn tb-btn-accent">
+                          Set a budget
+                        </Link>
+                      )}
                     </div>
                   )}
 
                   {budget && (
                     <>
                       <StatStrip trip={selected} budget={budget} />
-                      <Envelopes trip={selected} budget={budget} />
+                      <Envelopes
+                        trip={selected}
+                        budget={budget}
+                        canEdit={canEdit}
+                      />
                       <TripFacts trip={selected} budget={budget} />
                     </>
                   )}
@@ -310,8 +424,9 @@ export default function BudgetPlanner() {
                     key={selected.tripId}
                     trip={selected}
                     budget={budget}
+                    canEdit={canEdit}
                   />
-                </>
+                  </>
               )}
             </div>
           </section>

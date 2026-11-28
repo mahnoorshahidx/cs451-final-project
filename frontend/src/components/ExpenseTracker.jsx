@@ -12,7 +12,7 @@ import { todayIso } from "../lib/formatDate";
 import { shortDate } from "../lib/tripMoney";
 import "../styles/ExpenseTracker.css";
 
-export default function ExpenseTracker({ trip, budget }) {
+export default function ExpenseTracker({ trip, budget, canEdit = false }) {
   const tripId = trip.tripId;
 
   const [expenses, setExpenses] = useState([]);
@@ -89,28 +89,30 @@ export default function ExpenseTracker({ trip, budget }) {
     }, [showForm]);
 
   function openAddForm() {
-  setEditingId(null);
-  setForm({
-    category: "Food",
-    amount: "",
-    expenseDate: todayIso(),
-    description: "",
-  });
-  setFormError("");
-  setShowForm(true);
+    if (!canEdit) return;
+        setEditingId(null);
+        setForm({
+            category: "Food",
+            amount: "",
+            expenseDate: todayIso(),
+            description: "",
+        });
+        setFormError("");
+        setShowForm(true);
 }
 
 function openEditForm(expense) {
-  setEditingId(expense.id);
-  setForm({
-    category: expense.category,
-    amount: String(expense.amount),
-    expenseDate: expense.expenseDate,
-    description: expense.description || "",
-  });
-  setFormError("");
-  setShowForm(true);
-}
+    if (!canEdit) return;
+        setEditingId(expense.id);
+        setForm({
+            category: expense.category,
+            amount: String(expense.amount),
+            expenseDate: expense.expenseDate,
+            description: expense.description || "",
+        });
+        setFormError("");
+        setShowForm(true);
+        }
 
 function closeForm() {
   setShowForm(false);
@@ -130,96 +132,98 @@ async function refreshExpenses() {
 
     async function handleSave(e) {
     e.preventDefault();
-    setFormError("");
+    if (!canEdit) return;
+        setFormError("");
 
-    const amount = Number(form.amount);
+        const amount = Number(form.amount);
 
-    if (!form.category.trim() || form.category.length > 50) {
-        setFormError("Please enter a valid category.");
-        return;
-    }
-
-    if (!Number.isFinite(amount) || amount <= 0 || amount >= 10000000000) {
-        setFormError("Please enter a valid positive amount.");
-        return;
-    }
-
-    if (wholeCurrency && !Number.isInteger(amount)) {
-        setFormError(`${currency} requires a whole-number amount.`);
-        return;
-    }
-
-    if (!/^\d+(\.\d{1,2})?$/.test(form.amount)) {
-        setFormError("Please enter an amount with up to two decimal places.");
-        return;
-    }
-
-    if (!form.expenseDate) {
-        setFormError("Please select an expense date.");
-        return;
-    }
-
-    if (form.description.length > 255) {
-        setFormError("Description cannot exceed 255 characters.");
-        return;
-    }
-
-    const payload = {
-        category: form.category.trim(),
-        amount,
-        expenseDate: form.expenseDate,
-        description: form.description.trim(),
-    };
-
-    setSaving(true);
-
-    try {
-        if (editingId !== null) {
-        await updateExpense(tripId, editingId, payload);
-        } else {
-        await createExpense(tripId, payload);
+        if (!form.category.trim() || form.category.length > 50) {
+            setFormError("Please enter a valid category.");
+            return;
         }
 
-        closeForm();
-
-        try {
-        await refreshExpenses();
-        setError("");
-            } catch {
-            setError("Expense saved, but the list could not refresh. Please reload the page.");
-            }
-        } catch (err) {
-            setFormError(err.message || "Could not save the expense.");
-        } finally {
-            setSaving(false);
-        }
+        if (!Number.isFinite(amount) || amount <= 0 || amount >= 10000000000) {
+            setFormError("Please enter a valid positive amount.");
+            return;
         }
 
-    async function handleDelete(expense) {
-        const confirmed = window.confirm(
-            `Delete "${expense.description || expense.category}" (${money(expense.amount)})? This cannot be undone.`
-        );
+        if (wholeCurrency && !Number.isInteger(amount)) {
+            setFormError(`${currency} requires a whole-number amount.`);
+            return;
+        }
 
-        if (!confirmed) return;
+        if (!/^\d+(\.\d{1,2})?$/.test(form.amount)) {
+            setFormError("Please enter an amount with up to two decimal places.");
+            return;
+        }
+
+        if (!form.expenseDate) {
+            setFormError("Please select an expense date.");
+            return;
+        }
+
+        if (form.description.length > 255) {
+            setFormError("Description cannot exceed 255 characters.");
+            return;
+        }
+
+        const payload = {
+            category: form.category.trim(),
+            amount,
+            expenseDate: form.expenseDate,
+            description: form.description.trim(),
+        };
 
         setSaving(true);
-        setError("");
 
         try {
-            await deleteExpense(tripId, expense.id);
+            if (editingId !== null) {
+            await updateExpense(tripId, editingId, payload);
+            } else {
+            await createExpense(tripId, payload);
+            }
+
+            closeForm();
 
             try {
             await refreshExpenses();
-            } catch {
-            setError(
-                "Expense deleted, but the list could not refresh. Please reload the page."
-            );
+            setError("");
+                } catch {
+                setError("Expense saved, but the list could not refresh. Please reload the page.");
+                }
+            } catch (err) {
+                setFormError(err.message || "Could not save the expense.");
+            } finally {
+                setSaving(false);
             }
-        } catch (err) {
-            setError(err.message || "Could not delete the expense.");
-        } finally {
-            setSaving(false);
-        }
+            }
+
+    async function handleDelete(expense) {
+        if (!canEdit) return;
+            const confirmed = window.confirm(
+                `Delete "${expense.description || expense.category}" (${money(expense.amount)})? This cannot be undone.`
+            );
+
+            if (!confirmed) return;
+
+            setSaving(true);
+            setError("");
+
+            try {
+                await deleteExpense(tripId, expense.id);
+
+                try {
+                await refreshExpenses();
+                } catch {
+                setError(
+                    "Expense deleted, but the list could not refresh. Please reload the page."
+                );
+                }
+            } catch (err) {
+                setError(err.message || "Could not delete the expense.");
+            } finally {
+                setSaving(false);
+            }
         }
 
 
@@ -233,15 +237,17 @@ async function refreshExpenses() {
             </p>
         </div>
 
-            <button
-                type="button"
-                className="tb-btn tb-btn-accent"
-                onClick={openAddForm}
-                disabled={loading || saving || showForm || !!error}
-            >
-                <Plus size={18} />
-                Add expense
-            </button>
+            {canEdit && (
+                <button
+                    type="button"
+                    className="tb-btn tb-btn-accent"
+                    onClick={openAddForm}
+                    disabled={loading || saving || showForm || !!error}
+                >
+                    <Plus size={18} />
+                    Add expense
+                </button>
+            )}
         </div>
     {!loading && !error && comparison && (
         <div className="et-overview">
@@ -419,7 +425,7 @@ async function refreshExpenses() {
             </div>
     )}
 
-    {showForm && (
+    {canEdit && showForm && (
     <dialog
         ref={dialogRef}
         className="et-dialog"
@@ -568,7 +574,9 @@ async function refreshExpenses() {
                 <div className="et-empty">
                     <p>No expenses recorded yet.</p>
                     <p className="bp-muted">
-                    Add your first expense to start tracking your spending.
+                        {canEdit
+                            ? "Add your first expense to start tracking your spending."
+                            : "No spending has been recorded for this trip yet."}
                     </p>
                 </div>
                 ) : (
@@ -580,7 +588,7 @@ async function refreshExpenses() {
                         <th>Category</th>
                         <th>Date</th>
                         <th>Amount</th>
-                        <th>Actions</th>
+                        {canEdit && <th>Actions</th>}
                         </tr>
                     </thead>
 
@@ -602,32 +610,35 @@ async function refreshExpenses() {
 
                             <td>{shortDate(expense.expenseDate, true)}</td>
 
-                            <td className="tb-num">
+                            <td className="tb-num">v
                             {money(expense.amount)}
                             </td>
 
-                            <td>
-                            <button
-                                type="button"
-                                className="tb-btn tb-btn-ghost"
-                                onClick={() => openEditForm(expense)}
-                                disabled={saving || showForm}
-                                aria-label="Edit expense"
-                                title="Edit expense"
-                            >
-                                <Pencil size={16} />
-                            </button>
-                            <button
-                                type="button"
-                                className="tb-btn tb-btn-ghost et-delete"
-                                onClick={() => handleDelete(expense)}
-                                disabled={saving || showForm}
-                                aria-label="Delete expense"
-                                title="Delete expense"
-                                >
-                                <Trash2 size={16} />
-                                </button>
-                            </td>
+                            {canEdit && (
+                                <td>
+                                    <button
+                                        type="button"
+                                        className="tb-btn tb-btn-ghost"
+                                        onClick={() => openEditForm(expense)}
+                                        disabled={saving || showForm}
+                                        aria-label="Edit expense"
+                                        title="Edit expense"
+                                    >
+                                        <Pencil size={16} />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="tb-btn tb-btn-ghost et-delete"
+                                        onClick={() => handleDelete(expense)}
+                                        disabled={saving || showForm}
+                                        aria-label="Delete expense"
+                                        title="Delete expense"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </td>
+                                )}
                         </tr>
                         ))}
                     </tbody>

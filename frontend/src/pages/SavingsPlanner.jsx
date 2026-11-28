@@ -10,6 +10,8 @@ import {
   deleteContribution,
   getBudgetOverview,
   getSavings,
+  getTrip,
+  getBudget,
   saveSavingsGoal,
 } from "../api/api";
 import { todayIso } from "../lib/formatDate";
@@ -20,6 +22,7 @@ import "../styles/Dashboard.css";
 import "../styles/BudgetPages.css";
 
 import { bankFor } from "../lib/demoBanks";
+import { canEditTrip } from "../lib/tripPermissions";
 
 // Savings: every upcoming trip on one page.
 // Top: total saved with a chart of savings over time (and the pace forecast), next to the bank card.
@@ -198,6 +201,7 @@ function paceLine(trip, savings, money, today) {
 }
 
 function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUseSuggestion }) {
+  const canEdit = canEditTrip(trip);
   const money = makeMoney(trip.currency);
   const when = countdown(trip, today);
   const hasGoal = trip.savingsTarget != null;
@@ -228,7 +232,7 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUse
           <h3>{trip.name}</h3>
           <span className={`sv-when is-${when.tone}`}>{when.label}</span>
         </div>
-        {hasGoal && (
+        {canEdit && hasGoal && (
           <button type="button" className="sv-icon-btn" onClick={onEditGoal} aria-label={`Edit the ${trip.name} goal`} title="Edit goal">
             <PencilLine size={16} aria-hidden="true" />
           </button>
@@ -275,7 +279,8 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUse
         </div>
       )}
 
-      <div className="sv-jar-actions">
+      {canEdit && (
+        <div className="sv-jar-actions">
         {hasGoal ? (
           <button type="button" className="tb-btn tb-btn-primary" onClick={onAdd}>
             <Plus size={16} aria-hidden="true" /> Add money
@@ -290,7 +295,14 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUse
         ) : (
           <button type="button" className="tb-btn tb-btn-outline" onClick={onEditGoal}>Set a goal</button>
         )}
-      </div>
+        </div>
+        )}
+
+        {!canEdit && (
+            <p className="sv-jar-line" role="status">
+                Read-only access
+            </p>
+        )}
 
       {recent.length > 0 && (
         <ul className="sv-jar-recent" aria-label={`Recent savings for ${trip.name}`}>
@@ -334,6 +346,8 @@ export default function SavingsPlanner() {
   const highlightId = searchParams.get("trip");
 
   const [overview, setOverview] = useState(null);
+  const [sharedTrip, setSharedTrip] = useState(null);
+  const [sharedError, setSharedError] = useState("");
   const [error, setError] = useState("");
   const [savingsByTrip, setSavingsByTrip] = useState({}); // tripId -> savings detail
   const [accounts, setAccounts] = useState([]);
@@ -351,11 +365,21 @@ export default function SavingsPlanner() {
   // Overview first, then the savings detail of every trip that has a goal
   const load = useCallback(async () => {
     try {
-      const trips = await getBudgetOverview();
-      setOverview(trips);
+      const trips = (await getBudgetOverview()).map((trip) => ({
+          ...trip,
+          role: "OWNER",
+      }));
       const withGoal = trips.filter((t) => t.savingsTarget != null);
       const details = await Promise.all(withGoal.map((t) => getSavings(t.tripId)));
-      setSavingsByTrip(Object.fromEntries(withGoal.map((t, i) => [t.tripId, details[i]])));
+
+      setSavingsByTrip(
+          Object.fromEntries(
+              withGoal.map((t, i) => [t.tripId, details[i]])
+          )
+      );
+
+      setOverview(trips);
+      setError("");
     } catch (err) {
       setError(err.message || "Could not load your savings.");
     }
@@ -393,6 +417,59 @@ export default function SavingsPlanner() {
   const scrollToJars = useCallback(() => {
     jarsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
+
+  useEffect(() => {
+      let cancelled = false;
+
+      setSharedTrip(null);
+      setSharedError("");
+
+      if (!highlightId || !overview) return;
+
+      if (overview.some((t) => String(t.tripId) === highlightId)) {
+          return;
+      }
+
+      async function loadSharedTrip() {
+          try {
+              const trip = await getTrip(highlightId);
+
+              const [savings, budget] = await Promise.all([
+                  getSavings(highlightId),
+                  getBudget(highlightId),
+              ]);
+
+              if (cancelled) return;
+
+              setSharedTrip({
+                  ...trip,
+                  tripId: trip.id,
+                  budgetTotal: budget?.totalBudget ?? null,
+                  savingsTarget: savings?.targetAmount ?? null,
+                  savedAmount: savings?.savedAmount ?? 0,
+                  percentFunded: savings?.percentFunded ?? 0,
+                  savingsStatus: savings?.status ?? null,
+              });
+
+              setSavingsByTrip((previous) => ({
+                  ...previous,
+                  [trip.id]: savings,
+              }));
+          } catch (err) {
+              if (!cancelled) {
+                  setSharedError(
+                      err.message || "Could not load shared trip savings."
+                  );
+              }
+          }
+      }
+
+      loadSharedTrip();
+
+      return () => {
+          cancelled = true;
+      };
+  }, [highlightId, overview]);
 
   const today = todayIso();
   const { upcoming, past } = splitTrips(overview, today);
@@ -437,7 +514,17 @@ export default function SavingsPlanner() {
   else if (goalTotal > 0) forecastNote = "Add money a few times and we'll forecast when you'll be funded.";
 
   // Recent contributions across every trip, newest first
-  const tripsById = Object.fromEntries((overview || []).map((t) => [t.tripId, t]));
+  const visibleSharedTrip =
+    sharedTrip && String(sharedTrip.tripId) === highlightId
+        ? sharedTrip
+        : null;
+
+  const tripsById = Object.fromEntries(
+      [
+          ...(overview || []),
+          ...(visibleSharedTrip ? [visibleSharedTrip] : []),
+      ].map((t) => [t.tripId, t])
+  );
   const history = Object.entries(savingsByTrip)
     .flatMap(([id, s]) => {
       const trip = tripsById[id];
@@ -492,6 +579,11 @@ const shownHistory = showAll ? filteredHistory : [];
         />
 
         {error && <p role="alert" className="error-text">{error}</p>}
+        {sharedError && (
+            <p role="alert" className="error-text">
+                {sharedError}
+            </p>
+        )}
         {pageError && <p role="alert" className="error-text">{pageError}</p>}
         {!overview && !error && <p role="status" className="bp-muted">Loading your savings...</p>}
 
@@ -502,7 +594,10 @@ const shownHistory = showAll ? filteredHistory : [];
         )}
 
         <ul ref={jarsRef} className="sv-jars" aria-label="Your trips">
-          {upcoming.map((trip) => (
+          {[
+                ...(visibleSharedTrip ? [visibleSharedTrip] : []),
+                ...upcoming,
+            ].map((trip) => (
             <Jar
               key={trip.tripId}
               trip={trip}
@@ -512,18 +607,20 @@ const shownHistory = showAll ? filteredHistory : [];
               busy={busy}
               onAdd={() => setDialog({ tripId: trip.tripId, kind: "add" })}
               onEditGoal={() => setDialog({ tripId: trip.tripId, kind: "goal" })}
-              onUseSuggestion={(s) =>
-                run(
-                  () =>
-                    saveSavingsGoal(trip.tripId, {
-                      targetAmount: s.target,
-                      initialSavedAmount: 0,
-                      targetDate: s.targetDate,
-                      plannedMonthlyContribution: s.monthly,
-                    }),
-                  { inDialog: false }
-                )
-              }
+              onUseSuggestion={(s) => {
+                if (!canEditTrip(trip)) return;
+
+                return run(
+                    () =>
+                        saveSavingsGoal(trip.tripId, {
+                            targetAmount: s.target,
+                            initialSavedAmount: 0,
+                            targetDate: s.targetDate,
+                            plannedMonthlyContribution: s.monthly,
+                        }),
+                    { inDialog: false }
+                );
+            }}
             />
           ))}
         </ul>
@@ -644,7 +741,7 @@ const shownHistory = showAll ? filteredHistory : [];
                       </small>
                     </span>
                     <strong className="tb-num sv-history-amount">+{m(c.amount)}</strong>
-                    {!c.initial && c.canDelete ? (
+                    {!c.initial && c.canDelete && canEditTrip(c.trip) ? (
                       <button
                         type="button"
                         className="sv-icon-btn"
@@ -664,7 +761,7 @@ const shownHistory = showAll ? filteredHistory : [];
         )}
       </main>
 
-      {dialog && dialogTrip && (
+      {dialog && dialogTrip && canEditTrip(dialogTrip) && (
         <FormDialog
           title={dialog.kind === "add" ? `Add money · ${dialogTrip.name}` : `${dialogTrip.savingsTarget != null ? "Edit" : "Set"} goal · ${dialogTrip.name}`}
           onClose={closeDialog}
@@ -676,7 +773,10 @@ const shownHistory = showAll ? filteredHistory : [];
               busy={busy}
               error={formError}
               onCancel={closeDialog}
-              onSave={(contribution) => run(() => addContribution(dialogTrip.tripId, contribution))}
+              onSave={(contribution) => {
+                  if (!canEditTrip(dialogTrip)) return;
+                  return run(() => addContribution(dialogTrip.tripId, contribution));
+              }}
             />
           ) : (
             <GoalForm
@@ -685,13 +785,18 @@ const shownHistory = showAll ? filteredHistory : [];
               busy={busy}
               error={formError}
               onCancel={closeDialog}
-              onSave={(goal) => run(() => saveSavingsGoal(dialogTrip.tripId, goal))}
+              onSave={(goal) => {
+                  if (!canEditTrip(dialogTrip)) return;
+                  return run(() => saveSavingsGoal(dialogTrip.tripId, goal));
+              }}
             />
           )}
         </FormDialog>
       )}
 
-      {toRemove && (
+      {toRemove &&
+        canEditTrip(tripsById[toRemove.trip.tripId]) &&
+        toRemove.contribution.canDelete && (
         <ConfirmDialog
           title="Remove this contribution?"
           busy={busy}
@@ -703,6 +808,10 @@ const shownHistory = showAll ? filteredHistory : [];
               onClick: () =>
                 run(
                   async () => {
+                    if (
+                        !canEditTrip(tripsById[toRemove.trip.tripId]) ||
+                        !toRemove.contribution.canDelete
+                    ) return;
                     await deleteContribution(toRemove.trip.tripId, toRemove.contribution.id);
                     setToRemove(null);
                   },

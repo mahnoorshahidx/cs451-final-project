@@ -16,6 +16,7 @@ import {
   convertCurrency,
 } from "../api/api";
 import { BUDGET_CATEGORIES, scaleAllocations } from "../lib/budgetSuggestions";
+import { canEditTrip, canDeleteTrip } from "../lib/tripPermissions";
 
 // Edit an existing trip: /trips/:tripId/edit?tab=budget (default) or ?tab=details
 
@@ -210,6 +211,25 @@ function EditTrip() {
     );
   }
 
+  if (!canEditTrip(trip)) {
+    return (
+        <div className="et-page">
+            <p className="et-message" role="status">
+                You have read-only access to this trip.
+                You cannot edit its details or budget.
+            </p>
+
+            <Link to={`/budget-planner/${tripId}`}>
+                View trip budget
+            </Link>
+
+            {" · "}
+
+            <Link to="/trips">Back to My Trips</Link>
+        </div>
+    );
+}
+
   // ---------- budget tab ----------
 
   const total = Number(budget.totalBudget) || 0;
@@ -323,7 +343,7 @@ async function changeCurrency(newCurrency) {
 
   async function handleSaveBudget(e) {
     e.preventDefault();
-    if (convertingCurrency) return;
+    if (!canEditTrip(trip) || convertingCurrency) return;
     const amounts = [budget.totalBudget, ...Object.values(budget.allocations)];
 
     const invalidAmount = amounts.some((amount) => {
@@ -379,6 +399,7 @@ async function changeCurrency(newCurrency) {
 
   async function handleSaveDetails(e) {
     e.preventDefault();
+    if (!canEditTrip(trip)) return;
     const n = Number(details.numberOfTravelers);
     if (!details.name.trim()) return setError("Trip name is required.");
     if (!details.destination.trim()) return setError("Destination is required.");
@@ -411,6 +432,7 @@ async function changeCurrency(newCurrency) {
   }
 
   async function handleDelete() {
+    if (!canDeleteTrip(trip)) return;
     if (!window.confirm(`Delete "${trip.name}"? Its budget will be deleted too. This can't be undone.`)) return;
     setBusy("delete");
     try {
@@ -681,9 +703,11 @@ async function changeCurrency(newCurrency) {
             {notice && <p className="et-notice" role="status">{notice}</p>}
 
             <div className="et-actions">
-              <button type="button" className="et-danger" onClick={handleDelete} disabled={busy !== ""}>
-                {busy === "delete" ? "Deleting…" : "Delete trip"}
-              </button>
+              {canDeleteTrip(trip) && (
+                  <button type="button" className="et-danger" onClick={handleDelete} disabled={busy !== ""}>
+                      {busy === "delete" ? "Deleting…" : "Delete trip"}
+                  </button>
+              )}
               <div className="et-actions-right">
                 {detailsDirty && (
                   <button type="button" className="et-link" onClick={() => setDetails(JSON.parse(savedDetails))}>

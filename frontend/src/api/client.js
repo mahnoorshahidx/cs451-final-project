@@ -45,7 +45,12 @@ export function initials(name = "") {
 // Backend errors look like { message } or { message, errors: { field: msg } }
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message || `Request failed (${status})`);
+    const fallbackMessage =
+      status === 403
+        ? "You don't have permission to perform this action."
+        : `Request failed (${status})`;
+
+    super(body?.message || fallbackMessage);
     this.status = status;
     this.fieldErrors = body?.errors || {};
   }

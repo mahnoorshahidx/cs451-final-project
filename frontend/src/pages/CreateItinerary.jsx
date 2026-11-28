@@ -6,6 +6,7 @@ import Sidebar from "../components/Sidebar";
 import ConfirmDialog from "../components/ConfirmDialog";
 import {
   listTrips,
+  getTrip,
   listItineraryActivities,
   deleteItineraryActivity,
   generateItineraryOptions,
@@ -23,6 +24,7 @@ import { todayIso } from "../lib/formatDate";
 import ManualItineraryEditor from "../components/ManualItineraryEditor";
 import AIItineraryQuestionnaire from "../components/AIItineraryQuestionnaire";
 import ItineraryOptionsCompare from "../components/ItineraryOptionsCompare";
+import { canEditTrip } from "../lib/tripPermissions";
 
 function CreateItinerary() {
   const navigate = useNavigate();
@@ -67,22 +69,49 @@ function CreateItinerary() {
   const [finishError, setFinishError] = useState("");
 
   // Retrieve saved trips.
-  useEffect(() => {
-    listTrips()
-      .then((data) => setTrips(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+useEffect(() => {
+    let cancelled = false;
+
+    async function loadTrips() {
+      try {
+        const ownedTrips = await listTrips();
+        let availableTrips = ownedTrips;
+
+        if (
+          startTripId &&
+          !ownedTrips.some((trip) => trip.id === startTripId)
+        ) {
+          const sharedTrip = await getTrip(startTripId);
+          availableTrips = [...ownedTrips, sharedTrip];
+        }
+
+        if (!cancelled) setTrips(availableTrips);
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadTrips();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [startTripId]);
 
   // Only trips that haven't ended can be planned
   const today = todayIso();
-  const plannableTrips = trips.filter((trip) => trip.endDate >= today);
+  const plannableTrips = trips.filter(
+    (trip) => trip.endDate >= today && canEditTrip(trip)
+  );
   const pastTripCount = trips.length - plannableTrips.length;
 
   // Find the complete record for the selected trip.
   const selectedTrip = trips.find(
     (trip) => trip.id === selectedTripId
   );
+  const canEdit = canEditTrip(selectedTrip);
 
   const updateManualPlan = useCallback((change) => {
     if (selectedTripId == null) return;
@@ -109,6 +138,7 @@ function CreateItinerary() {
   // Sends the questionnaire answers to the AI, which saves the suggested activities on the trip.
   // If the trip already has activities, first asks whether to replace them or add to them.
   async function handleGenerate(preferences) {
+    if (!canEdit) return;
     const tripId = selectedTrip.id;
     setAiPreferences((previous) => ({ ...previous, [tripId]: preferences }));
     saveItineraryPreferences(tripId, preferences);
@@ -128,6 +158,7 @@ function CreateItinerary() {
 
   // Asks the AI for a few options to compare (UC5). Nothing is added until one is chosen.
   async function runGenerate(preferences, replaceExisting) {
+    if (!canEdit) return;
     setPendingGenerate(null);
     setGenerating(true);
     setOptionsError("");
@@ -145,6 +176,7 @@ function CreateItinerary() {
   }
 
   async function chooseOption(option) {
+    if (!canEdit) return;
     setChoosing(option.id);
     setOptionsError("");
     try {
@@ -160,6 +192,7 @@ function CreateItinerary() {
 
   // Back to the questions: the drafts are thrown away
   function leaveOptions() {
+    if (!canEdit) return;
     if (selectedTrip) discardItineraryOptions(selectedTrip.id).catch(() => {});
     setOptions(null);
     setOptionsError("");
@@ -172,6 +205,7 @@ function CreateItinerary() {
 
   // Removes what the AI added during this visit, then leaves
   async function discardItinerary() {
+    if (!canEdit) return;
     setDiscarding(true);
     setFinishError("");
     try {
@@ -255,6 +289,12 @@ function CreateItinerary() {
                   {error || "That trip couldn't be found."} <Link to="/create-itinerary">Pick another trip</Link>
                 </p>
               )
+            ) : step > 1 && !canEdit ? (
+                <p role="alert" className="error-text">
+                    You have read-only access to this trip and cannot
+                    create or modify its itinerary.{" "}
+                    <Link to="/itineraries">View itineraries</Link>
+                </p>
             ) : step === 4 && options ? (
               <ItineraryOptionsCompare
                 trip={selectedTrip}
@@ -433,7 +473,7 @@ function CreateItinerary() {
 
 
             {/* Last step: save or throw away */}
-            {step === 4 && selectedTrip && !options && (
+            {canEdit && step === 4 && selectedTrip && !options && (
               <div className="itinerary-finish" role="region" aria-label="Finish itinerary">
                 <div className="itinerary-finish-text">
                   <strong>Happy with this plan?</strong>
@@ -517,7 +557,7 @@ function CreateItinerary() {
 
       </main>
 
-      {pendingGenerate && (
+      {canEdit && pendingGenerate && (
         <ConfirmDialog
           title="This trip already has a plan"
           onCancel={() => setPendingGenerate(null)}
@@ -534,7 +574,7 @@ function CreateItinerary() {
         </ConfirmDialog>
       )}
 
-      {confirmDiscard && (
+      {canEdit && confirmDiscard && (
         <ConfirmDialog
           title="Discard this AI plan?"
           onCancel={() => setConfirmDiscard(false)}

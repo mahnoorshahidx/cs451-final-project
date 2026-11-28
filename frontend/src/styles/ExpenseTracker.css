@@ -288,7 +288,7 @@
   font-weight: 600;
 }
 
-.et-category::before {
+.et-section .et-category::before {
   content: "";
   width: 8px;
   height: 8px;
