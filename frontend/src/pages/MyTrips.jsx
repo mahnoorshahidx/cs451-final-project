@@ -5,25 +5,38 @@ import "../styles/Dashboard.css";
 import "../styles/Trips.css";
 import Sidebar from "../components/Sidebar";
 import TripCard from "../components/TripCard";
-import { deleteTrip, listTrips } from "../api/api";
+import { deleteTrip, listTrips, listSharedTrips } from "../api/api";
 import { todayIso } from "../lib/formatDate";
 
 // My Trips (SCRUM-32). Lists all trips from the backend, with edit and delete on each card.
 // Upcoming trips come first (soonest first), past trips after (most recent first).
 function MyTrips() {
   const [trips, setTrips] = useState([]);
+  const [sharedTrips, setSharedTrips] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    listTrips()
-      .then(setTrips)
+    Promise.all([listTrips(), listSharedTrips()])
+      .then(([owned, shared]) => {
+        setTrips(owned);
+        setSharedTrips(shared);
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
 
   async function handleDelete(trip) {
-    if (!window.confirm(`Delete "${trip.name}"? Its budget will be deleted too.`)) return;
+    if (trip.role !== "OWNER") return;
+
+    if (
+      !window.confirm(
+        `Delete "${trip.name}"?\n\n` +
+        "This will permanently delete the trip and its associated " +
+        "budget, savings, itinerary, and expenses.\n\n" +
+        "This action cannot be undone."
+      )
+    ) return;
     try {
       await deleteTrip(trip.id);
       setTrips((prev) => prev.filter((t) => t.id !== trip.id));
@@ -40,6 +53,17 @@ function MyTrips() {
     .filter((trip) => trip.endDate < today)
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
 
+  const shared = [...sharedTrips].sort((a, b) => {
+    const aPast = a.endDate < today;
+    const bPast = b.endDate < today;
+
+    if (aPast !== bPast) return aPast ? 1 : -1;
+
+    return aPast
+      ? b.startDate.localeCompare(a.startDate)
+      : a.startDate.localeCompare(b.startDate);
+  });
+
   return (
     <div className="dashboard-page mytrips-page">
       <aside className="dashboard-sidebar">
@@ -50,7 +74,7 @@ function MyTrips() {
         <header className="mytrips-header">
           <div className="mytrips-title">
             <span className="tb-kicker">
-              {trips.length} trip{trips.length === 1 ? "" : "s"} planned
+              {trips.length + sharedTrips.length} trip{trips.length + sharedTrips.length === 1 ? "" : "s"}
             </span>
             <h1 className="tb-wide">My trips</h1>
             <p>Every trip you're planning, soonest first.</p>
@@ -65,7 +89,7 @@ function MyTrips() {
         {loading && <p className="trips-message">Loading your trips...</p>}
         {error && <p className="error-text">{error}</p>}
 
-        {!loading && !error && trips.length === 0 && (
+        {!loading && !error && trips.length === 0 && sharedTrips.length === 0 && (
           <section className="mytrips-empty">
             <h2 className="tb-wide">Where to first?</h2>
             <p>You haven't planned any trips yet. Add one and we'll help you budget for it.</p>
@@ -76,7 +100,7 @@ function MyTrips() {
         {upcoming.length > 0 && (
           <section className="mytrips-group" aria-labelledby="upcoming-heading">
             <h2 id="upcoming-heading" className="mytrips-group-title">
-              Upcoming <span>{upcoming.length}</span>
+              Upcoming owned trips <span>{upcoming.length}</span>
             </h2>
             <div className="mytrips-grid">
               {upcoming.map((trip) => (
@@ -89,11 +113,28 @@ function MyTrips() {
         {past.length > 0 && (
           <section className="mytrips-group" aria-labelledby="past-heading">
             <h2 id="past-heading" className="mytrips-group-title">
-              Past trips <span>{past.length}</span>
+              Past owned trips <span>{past.length}</span>
             </h2>
             <div className="mytrips-grid">
               {past.map((trip) => (
                 <TripCard key={trip.id} trip={trip} onDelete={handleDelete} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {shared.length > 0 && (
+          <section
+            className="mytrips-group"
+            aria-labelledby="shared-heading"
+          >
+            <h2 id="shared-heading" className="mytrips-group-title">
+              Shared with me <span>{shared.length}</span>
+            </h2>
+
+            <div className="mytrips-grid">
+              {shared.map((trip) => (
+                <TripCard key={trip.id} trip={trip} />
               ))}
             </div>
           </section>

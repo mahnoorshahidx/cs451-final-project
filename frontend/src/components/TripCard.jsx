@@ -41,6 +41,14 @@ function TripCard({ trip, onDelete }) {
       .catch((err) => console.error(err));
   }, []);
 
+  const isOwner = trip.role === "OWNER";
+  const canEdit = isOwner || trip.role === "EDITOR";
+
+  const roleLabels = {
+    OWNER: "Owner",
+    EDITOR: "Editor",
+    VIEWER: "Viewer",
+  };
   const status = tripStatus(trip);
   const place = trip.destination?.split(",")[0]?.trim() || trip.name;
 
@@ -72,6 +80,13 @@ function TripCard({ trip, onDelete }) {
         <div>
           <h3>{trip.name}</h3>
           <p className="mytrip-destination">{trip.destination}</p>
+
+          <p className="mytrip-destination">
+            {roleLabels[trip.role] || "Unknown role"}
+            {!isOwner && trip.ownerName && (
+              <> · Owned by {trip.ownerName}</>
+            )}
+          </p>
         </div>
 
         <div className="mytrip-details">
@@ -87,9 +102,15 @@ function TripCard({ trip, onDelete }) {
 
         <div className="mytrip-actions">
           <Link to={`/budget-planner/${trip.id}`} className="mytrip-link is-main">Budget</Link>
-          <Link to={`/trips/${trip.id}/edit?tab=details`} className="mytrip-link">Edit details</Link>
-
-          {onDelete && (
+          {canEdit && (
+            <Link
+              to={`/trips/${trip.id}/edit?tab=details`}
+              className="mytrip-link"
+            >
+              Edit details
+            </Link>
+          )}
+          {isOwner && onDelete && (
             <button
               type="button"
               className="mytrip-delete"
