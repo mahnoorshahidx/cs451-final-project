@@ -76,7 +76,12 @@ export default function DashboardTripCard({ trip }) {
 
       <div className="home-trip-body">
         <h3>{trip.name}</h3>
-
+        {(trip.role === "EDITOR" || trip.role === "VIEWER") && (
+          <p className="home-muted">
+            {trip.role === "EDITOR" ? "Editor" : "Viewer"}
+            {trip.ownerName && ` · Owned by ${trip.ownerName}`}
+          </p>
+        )}
         <div className="home-trip-details">
           <span>
             <CalendarDays size={15} aria-hidden="true" />
@@ -90,7 +95,11 @@ export default function DashboardTripCard({ trip }) {
 
         <div className="home-trip-actions">
           <Link to={`/budget-planner/${trip.id}`}>View budget</Link>
-          <Link to={`/trips/${trip.id}/edit?tab=details`}>Edit details</Link>
+          {(trip.role === "OWNER" || trip.role === "EDITOR") && (
+            <Link to={`/trips/${trip.id}/edit?tab=details`}>
+              Edit details
+            </Link>
+          )}
         </div>
       </div>
     </article>
