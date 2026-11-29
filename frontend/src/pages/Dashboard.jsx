@@ -7,7 +7,7 @@ import Sidebar from "../components/Sidebar";
 import DashboardTripCard from "../components/DashboardTripCard";
 import NotificationBell from "../components/NotificationBell";
 import BankConnection from "./BankConnection";
-import { listTrips, getBudgetOverview } from "../api/api";
+import { listTrips, listSharedTrips, getBudgetOverview } from "../api/api";
 import { getCurrentUser } from "../api/client";
 import useDestinationPhoto from "../lib/useDestinationPhoto";
 
@@ -49,7 +49,13 @@ function NextTripCard({ trip, days, overview }) {
   let savingsLine;
   let action;
 
-  if (target > 0) {
+  if (!overview && trip.role !== "OWNER") {
+    savingsLine = `Shared trip · ${trip.role === "EDITOR" ? "Editor" : "Viewer"}`;
+    action = {
+      to: `/budget-planner/${trip.id}`,
+      label: "View budget",
+    };
+  } else if (target > 0) {
     savingsLine = `${formatMoney(saved, currency)} of ${formatMoney(target, currency)} saved`;
     action = { to: `/savings-planner?trip=${trip.id}`, label: "View savings" };
   } else if (overview?.budgetTotal != null) {
@@ -125,10 +131,12 @@ function Dashboard() {
   const [savingsLoading, setSavingsLoading] = useState(true);
   const [savingsError, setSavingsError] = useState("");
 
-  // Load the user's trips
+  // Load owned and shared trips
   useEffect(() => {
-    listTrips()
-      .then(setTrips)
+    Promise.all([listTrips(), listSharedTrips()])
+      .then(([owned, shared]) => {
+        setTrips([...owned, ...shared]);
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -157,6 +165,7 @@ function Dashboard() {
   // Show up to 3 upcoming trips
   const upcoming = trips
     .filter((trip) => trip.endDate >= today)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
     .slice(0, 3);
 
   // Find the next trip that hasn't started yet
