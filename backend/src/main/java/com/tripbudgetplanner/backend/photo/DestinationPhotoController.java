@@ -54,7 +54,8 @@ public class DestinationPhotoController {
             return ResponseEntity.ok(cache.get(cacheKey));
         }
 
-        String search = location + " scenic architecture landscape";
+        String search = location + " famous landmark tourism";
+        // String search = location + "&order_by=relevant" + "&per_page=1";
 
         String url = "https://api.unsplash.com/search/photos"
                 + "?query="
