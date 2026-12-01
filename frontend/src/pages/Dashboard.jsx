@@ -44,7 +44,7 @@ function NextTripCard({ trip, days, overview }) {
   const currency = overview?.currency || "USD";
   const target = Number(overview?.savingsTarget || 0);
   const saved = Number(overview?.savedAmount || 0);
-  const percent = target > 0 ? Math.min(100, Math.floor((saved / target) * 100)) : 0;
+  const percent = target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
 
   let savingsLine;
   let action;
@@ -226,7 +226,7 @@ function Dashboard() {
 
   const savingsPercent =
     totalGoal > 0
-      ? Math.min(100, Math.floor((totalSaved / totalGoal) * 100))
+      ? Math.min(100, Math.round((totalSaved / totalGoal) * 100))
       : 0;
 
   return (

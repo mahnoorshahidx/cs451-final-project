@@ -610,7 +610,7 @@ async function refreshExpenses() {
 
                             <td>{shortDate(expense.expenseDate, true)}</td>
 
-                            <td className="tb-num">v
+                            <td className="tb-num">
                             {money(expense.amount)}
                             </td>
 

@@ -205,7 +205,9 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUse
   const money = makeMoney(trip.currency);
   const when = countdown(trip, today);
   const hasGoal = trip.savingsTarget != null;
-  const pct = hasGoal ? Math.min(100, trip.percentFunded ?? 0) : 0;
+  const pct = hasGoal && Number(trip.savingsTarget) > 0
+  ? Math.min(100, Math.round((Number(trip.savedAmount || 0) / Number(trip.savingsTarget)) * 100))
+  : 0;
   const status = hasGoal ? STATUS[trip.savingsStatus] ?? STATUS.NO_PLAN : null;
   const suggestion = suggestedPlan(trip, today);
   const ref = useRef(null);

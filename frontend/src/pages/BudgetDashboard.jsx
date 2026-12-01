@@ -312,7 +312,7 @@ function BudgetDashboard() {
     const savedTotal = inMain.reduce((s, t) => s + Number(t.savedAmount || 0), 0);
     const goalTotal = inMain.reduce((s, t) => s + Number(t.savingsTarget || 0), 0);
     const funded = upcoming.filter((t) => t.savingsStatus === "FUNDED").length;
-    const pct = goalTotal > 0 ? Math.min(100, Math.floor((savedTotal / goalTotal) * 100)) : 0;
+    const pct = goalTotal > 0 ? Math.min(100, Math.round((savedTotal / goalTotal) * 100)) : 0;
 
     return (
       <section className="bd-totals" aria-label="Upcoming trips summary">
