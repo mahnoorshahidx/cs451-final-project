@@ -16,6 +16,12 @@ export const resendLoginCode = (challengeId) =>
 export const register = (data) =>
   apiFetch("/api/auth/register", { method: "POST", body: data });
 
+export const requestPasswordReset = (email) =>
+  apiFetch("/api/auth/forgot-password", { method: "POST", body: { email } });
+
+export const resetPassword = (email, code, newPassword) =>
+  apiFetch("/api/auth/reset-password", { method: "POST", body: { email, code, newPassword } });
+
 // ---- Currencies ----
 export const getCurrencies = () => apiFetch("/api/currencies");
 export const convertCurrency = (from, to, amount) =>
