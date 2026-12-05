@@ -316,3 +316,37 @@ export const declineInvitationByToken = (token) =>
     method: "POST",
     body: { token },
   });
+// ---- Travel search (UC6) ----
+// Demo provider info: { provider, live, types, notice }
+export const getSearchProvider = () => apiFetch("/api/search/provider");
+
+// type: "flights" | "hotels" | "restaurants" | "activities". Empty filters are left out,
+// so the backend fills in the trip's own dates. exclude: names already shown, to get new ones.
+export function searchTravel(tripId, type, filters = {}) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (Array.isArray(value)) {
+      // Spring splits a single value on commas, so commas in names become spaces
+      value.forEach((v) => v && params.append(key, String(v).replace(/,/g, " ")));
+    } else if (value !== undefined && value !== null && String(value).trim() !== "") {
+      params.set(key, String(value).trim());
+    }
+  });
+  const query = params.toString();
+  return apiFetch(`/api/trips/${tripId}/search/${type}${query ? `?${query}` : ""}`);
+}
+
+// Adds a result to the itinerary. updateBudget: true also adds its cost to the budget.
+// Returns { activities, item, budgetChange, notice }
+export const addSearchItem = (tripId, item) =>
+  apiFetch(`/api/trips/${tripId}/search/items`, { method: "POST", body: item });
+
+// Every booking site's price for one hotel result (Google Hotels). Uses one SerpApi search.
+// Returns { hotel, currency: "USD", checkIn, checkOut, nights, prices: [{ source, link, official, nightly, total, taxesIncluded, freeCancellation }] }
+export const getHotelPrices = (tripId, itemId) =>
+  apiFetch(`/api/trips/${tripId}/search/hotels/prices?${new URLSearchParams({ itemId })}`);
+
+// UC11 "Mark as booked": records what was actually paid for an itinerary item as an expense.
+// body: { amount, expenseDate?: "YYYY-MM-DD", description?, category? }. Returns { activity, expense }
+export const markActivityBooked = (tripId, activityId, body) =>
+  apiFetch(`/api/trips/${tripId}/activities/${activityId}/booking`, { method: "POST", body });

@@ -19,6 +19,7 @@ import BudgetPlanner from "./pages/BudgetPlanner";
 import SavingsPlanner from "./pages/SavingsPlanner";
 import BankAccounts from "./pages/BankAccounts";
 import Invite from "./pages/Invite";
+import TravelSearch from "./pages/TravelSearch";
 
 function App() {
 
@@ -191,6 +192,10 @@ function App() {
             </ProtectedRoute>
           }
         />
+
+        {/* Travel search (UC6): flights, stays, food and things to do for a trip */}
+        <Route path="/search" element={<ProtectedRoute><TravelSearch /></ProtectedRoute>} />
+        <Route path="/search/:tripId" element={<ProtectedRoute><TravelSearch /></ProtectedRoute>} />
 
         <Route
           path="/bank-connection"

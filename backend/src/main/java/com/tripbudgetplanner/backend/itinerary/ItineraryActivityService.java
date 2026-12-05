@@ -15,6 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.tripbudgetplanner.backend.currency.SupportedCurrency;
+import com.tripbudgetplanner.backend.expense.ExpenseService;
+import com.tripbudgetplanner.backend.expense.dto.ExpenseRequest;
+import com.tripbudgetplanner.backend.expense.dto.ExpenseResponse;
+import com.tripbudgetplanner.backend.itinerary.dto.BookActivityRequest;
+import com.tripbudgetplanner.backend.itinerary.dto.BookActivityResponse;
 import com.tripbudgetplanner.backend.itinerary.dto.ItineraryActivityRequest;
 import com.tripbudgetplanner.backend.itinerary.dto.ItineraryActivityResponse;
 import com.tripbudgetplanner.backend.trip.Trip;
@@ -42,6 +47,60 @@ public class ItineraryActivityService {
     @Autowired(required = false)
     public void setBudgetService(TripBudgetService budgetService) {
         this.budgetService = budgetService;
+    }
+
+    // Records actual expenses for "Mark as booked" (UC11). Set by Spring; null in hand-built tests.
+    private ExpenseService expenseService;
+
+    @Autowired(required = false)
+    public void setExpenseService(ExpenseService expenseService) {
+        this.expenseService = expenseService;
+    }
+
+    // UC11 "Mark as booked": records what was actually paid for an itinerary item as an expense,
+    // and links the two so the item shows as booked. Owner or editor. 409 if it's already booked.
+    // The planned amount in the budget stays as it is; the expense is the actual spending.
+    @Transactional
+    public BookActivityResponse markBooked(Long tripId, Long activityId, BookActivityRequest request, Long userId) {
+        tripAccess.editableTrip(tripId, userId);
+        ItineraryActivity activity = findActivity(activityId, tripId);
+        if (activity.getBookedExpenseId() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This item is already marked as booked. Delete its expense to book it again.");
+        }
+        if (expenseService == null) {
+            throw new IllegalStateException("Expenses are not available");
+        }
+
+        String category = request.category() != null && !request.category().isBlank()
+            ? request.category().trim()
+            : budgetCategory(activity);
+        if (category == null) {
+            throw new IllegalArgumentException("Choose a category for this expense");
+        }
+        String description = request.description() != null && !request.description().isBlank()
+            ? request.description().trim()
+            : activity.getTitle();
+        if (description != null && description.length() > 255) {
+            description = description.substring(0, 255);
+        }
+
+        ExpenseResponse expense = expenseService.create(tripId, new ExpenseRequest(category, request.amount(),
+            request.expenseDate() != null ? request.expenseDate() : java.time.LocalDate.now(), description), userId);
+        activity.setBookedExpenseId(expense.id());
+        return new BookActivityResponse(toResponse(activityRepository.save(activity)), expense);
+    }
+
+    // The budget category of a search item (Flights, Accommodation, Food, Activities), or null
+    private static String budgetCategory(ItineraryActivity activity) {
+        if (activity.getSourceType() == null) {
+            return null;
+        }
+        try {
+            return TripItemType.valueOf(activity.getSourceType()).getBudgetCategory();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     // Retrieve all activities for a trip.
@@ -257,7 +316,8 @@ public class ItineraryActivityService {
                 activity.getSourceProvider(),
                 activity.getSourceSegment(),
                 activity.getBudgetAmountAdded(),
-                activity.getBudgetAmountCurrency()
+                activity.getBudgetAmountCurrency(),
+                activity.getBookedExpenseId()
         );
     }
 }

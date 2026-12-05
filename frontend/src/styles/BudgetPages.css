@@ -184,6 +184,20 @@
 .bp-env-name { display: flex; flex-direction: column; gap: 3px; font-size: 16px; font-weight: 600; color: var(--tb-text); min-width: 0; }
 .bp-env-name small { font-size: 13px; font-weight: 400; color: var(--tb-text-muted); }
 .bp-env-row.is-buffer .bp-env-name { color: var(--tb-text-soft); }
+/* "Find flights" under a budget envelope */
+.bp-env-find {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  margin-top: 2px;
+  color: var(--tb-accent-strong);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.bp-env-find:hover { text-decoration: underline; }
+
 .bp-env-bar { height: 10px; border-radius: 999px; background: var(--tb-track); overflow: hidden; }
 .bp-env-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--cat, var(--tb-border-strong)); }
 .bp-env-amount { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }

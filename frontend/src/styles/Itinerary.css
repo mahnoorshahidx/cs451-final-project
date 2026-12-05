@@ -2900,6 +2900,10 @@
   border-color: var(--tb-blue);
 }
 
+/* "Add from search" is a link styled like the day buttons */
+.itinerary-viewer-search { text-decoration: none; }
+.itinerary-viewer-search:hover { border-color: var(--tb-blue); }
+
 .itinerary-day-check {
   display: flex;
   padding: 4px;
@@ -3420,3 +3424,42 @@
     flex-shrink: 0;
   }
 }
+/* UC11: planned items marked as booked */
+.itinerary-viewer-booked {
+  margin-left: 6px;
+  vertical-align: middle;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-success-bg);
+  color: var(--tb-success-fg);
+  font-size: 11px;
+  font-weight: 700;
+}
+.itinerary-book-btn { margin-top: 8px; width: fit-content; }
+.itinerary-booking-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-md);
+  background: var(--tb-bg);
+}
+.itinerary-booking-form p { margin: 0; font-size: 13px; color: var(--tb-text-muted); }
+.itinerary-booking-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.itinerary-booking-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--tb-text); }
+.itinerary-booking-fields input {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--tb-border-strong);
+  border-radius: var(--tb-radius-sm);
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  font: inherit;
+}
+.itinerary-booking-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.itinerary-booking-form .itinerary-booking-error { color: var(--tb-danger); font-weight: 600; }

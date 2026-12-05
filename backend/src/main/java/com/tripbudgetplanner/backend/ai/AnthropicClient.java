@@ -6,6 +6,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -132,6 +136,123 @@ public class AnthropicClient {
                 throw new AiClientException("AI response had no text.");
             }
             return text.toString();
+        } catch (JacksonException e) {
+            throw new AiClientException("Could not read the AI response.", e);
+        }
+    }
+
+    // ---------- Web search (UC6 AI travel search) ----------
+
+    // A page the model saw while searching
+    public record WebSource(String url, String title) {}
+
+    // The model's final text (after its last search) and every page it saw or cited
+    public record WebSearchReply(String text, List<WebSource> sources) {}
+
+    // Like complete(), but the model may search the web first (Anthropic's server-side web search
+    // tool, billed per search). maxSearches caps how many searches it can run.
+    // Long searches can pause ("pause_turn"); the conversation is then sent back to let it finish.
+    public WebSearchReply completeWithWebSearch(String systemPrompt, String userPrompt, int maxTokens,
+                                                Duration timeout, int maxSearches) {
+        if (!isEnabled()) {
+            throw new AiClientException("AI is not configured (no API key).");
+        }
+
+        ObjectNode body = mapper.createObjectNode();
+        body.put("model", model);
+        body.put("max_tokens", maxTokens);
+        body.put("system", systemPrompt);
+        ObjectNode tool = body.putArray("tools").addObject();
+        tool.put("type", "web_search_20250305");
+        tool.put("name", "web_search");
+        tool.put("max_uses", maxSearches);
+        ArrayNode messages = body.putArray("messages");
+        ObjectNode user = messages.addObject();
+        user.put("role", "user");
+        user.put("content", userPrompt);
+
+        Map<String, WebSource> sources = new LinkedHashMap<>();
+        for (int round = 0; round < 3; round++) {
+            JsonNode root = send(body, timeout);
+            JsonNode content = root.path("content");
+
+            // Text after the last search result is the answer; text before it is "Let me search..."
+            List<String> texts = new ArrayList<>();
+            for (int i = 0; i < content.size(); i++) {
+                JsonNode block = content.get(i);
+                String type = block.path("type").asString();
+                if ("web_search_tool_result".equals(type)) {
+                    texts.clear();
+                    JsonNode results = block.path("content");
+                    for (int j = 0; j < results.size(); j++) {
+                        addSource(sources, results.get(j));
+                    }
+                } else if ("text".equals(type)) {
+                    texts.add(block.path("text").asString());
+                    JsonNode citations = block.path("citations");
+                    for (int j = 0; j < citations.size(); j++) {
+                        addSource(sources, citations.get(j));
+                    }
+                }
+            }
+
+            if ("pause_turn".equals(root.path("stop_reason").asString())) {
+                // Send its work so far back so it can carry on where it stopped
+                ObjectNode assistant = messages.addObject();
+                assistant.put("role", "assistant");
+                assistant.set("content", content);
+                continue;
+            }
+            if ("max_tokens".equals(root.path("stop_reason").asString())) {
+                log.warn("AI web search reply hit the {}-token limit and was cut off.", maxTokens);
+            }
+            String text = String.join("", texts);
+            if (text.isBlank()) {
+                throw new AiClientException("AI response had no text.");
+            }
+            return new WebSearchReply(text, new ArrayList<>(sources.values()));
+        }
+        throw new AiClientException("AI web search took too many steps.");
+    }
+
+    private static void addSource(Map<String, WebSource> sources, JsonNode node) {
+        String url = node.path("url").asString();
+        if (url != null && url.startsWith("http") && !sources.containsKey(url)) {
+            sources.put(url, new WebSource(url, node.path("title").asString()));
+        }
+    }
+
+    // Posts a request body and returns the parsed JSON reply
+    private JsonNode send(ObjectNode body, Duration timeout) {
+        HttpRequest request;
+        try {
+            request = HttpRequest.newBuilder(endpoint)
+                .timeout(timeout)
+                .header("content-type", "application/json")
+                .header("x-api-key", apiKey)
+                .header("anthropic-version", API_VERSION)
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        } catch (JacksonException e) {
+            throw new AiClientException("Could not build the AI request.", e);
+        }
+
+        HttpResponse<String> response;
+        try {
+            response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw new AiClientException("AI request failed: " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AiClientException("AI request was interrupted.", e);
+        }
+
+        if (response.statusCode() != 200) {
+            // 400 here usually means web search is turned off for the API organization (Claude Console)
+            throw new AiClientException("AI request returned HTTP " + response.statusCode() + ".");
+        }
+        try {
+            return mapper.readTree(response.body());
         } catch (JacksonException e) {
             throw new AiClientException("Could not read the AI response.", e);
         }

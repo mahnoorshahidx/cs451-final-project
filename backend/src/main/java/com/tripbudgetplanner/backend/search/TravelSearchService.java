@@ -21,7 +21,10 @@ import com.tripbudgetplanner.backend.currency.SupportedCurrency;
 import com.tripbudgetplanner.backend.currency.dto.ConversionResponse;
 import com.tripbudgetplanner.backend.currency.dto.RateInfo;
 import com.tripbudgetplanner.backend.itinerary.ItineraryActivityRepository;
+import com.tripbudgetplanner.backend.search.dto.HotelPricesResponse;
 import com.tripbudgetplanner.backend.search.dto.SearchProviderResponse;
+import com.tripbudgetplanner.backend.search.exception.SearchItemMismatchException;
+import com.tripbudgetplanner.backend.search.exception.SearchItemNotFoundException;
 import com.tripbudgetplanner.backend.search.dto.SearchResponse;
 import com.tripbudgetplanner.backend.search.dto.SearchResult;
 import com.tripbudgetplanner.backend.trip.Trip;
@@ -58,13 +61,24 @@ public class TravelSearchService {
         String origin, String departDate, String returnDate,
         String checkIn, String checkOut, String date,
         String cuisine, String priceLevel, String keyword, String minRating,
-        String maxPrice, String sort, String limit
-    ) {}
+        String maxPrice, String sort, String limit,
+        List<String> exclude,
+        String to   // flights only: destination airport code(s), "KIX" or "KIX,ITM"
+    ) {
+        // The original form, without exclusions
+        public SearchParams(String origin, String departDate, String returnDate,
+                            String checkIn, String checkOut, String date,
+                            String cuisine, String priceLevel, String keyword, String minRating,
+                            String maxPrice, String sort, String limit) {
+            this(origin, departDate, returnDate, checkIn, checkOut, date, cuisine, priceLevel, keyword,
+                minRating, maxPrice, sort, limit, null, null);
+        }
+    }
 
     public SearchProviderResponse providerInfo() {
         return new SearchProviderResponse(provider.name(), provider.live(),
             Arrays.stream(TripItemType.values()).map(Enum::name).toList(),
-            provider.live() ? null : DEMO_NOTICE);
+            provider.notice());
     }
 
     @Transactional(readOnly = true)
@@ -72,7 +86,8 @@ public class TravelSearchService {
         Trip trip = tripAccess.viewableTrip(tripId, userId);
         SupportedCurrency currency = SupportedCurrency.fromCode(trip.getCurrency());
 
-        SearchCriteria criteria = criteria(type, p, trip);
+        SearchCriteria criteria = criteria(type, p, trip).withExclude(parseExclude(p.exclude()))
+            .withDestinationAirports(type == TripItemType.FLIGHT ? parseAirports(p.to()) : null);
         BigDecimal maxPrice = parseMaxPrice(p.maxPrice());
         String sort = parseSort(p.sort());
         int limit = parseLimit(p.limit());
@@ -101,8 +116,30 @@ public class TravelSearchService {
 
         RateInfo rateInfo = priced.stream().map(Priced::rate).filter(r -> r != null).findFirst().orElse(null);
         return new SearchResponse(type.name(), tripId, trip.getDestination(), currency.name(),
-            trip.getNumberOfTravelers(), provider.name(), provider.live(), provider.live() ? null : DEMO_NOTICE,
+            trip.getNumberOfTravelers(), provider.name(), provider.live(), provider.notice(),
             rateInfo, results);
+    }
+
+    // Every booking site's price for one hotel from a search (any trip member).
+    // Prices are Google's, in USD, for one room for 2 adults on the hotel result's dates.
+    @Transactional(readOnly = true)
+    public HotelPricesResponse hotelPrices(Long tripId, String itemId, Long userId) {
+        Trip trip = tripAccess.viewableTrip(tripId, userId);
+        if (itemId == null || itemId.isBlank() || itemId.length() > 120) {
+            throw new IllegalArgumentException("itemId is required");
+        }
+        ProviderItem hotel = provider.findItem(itemId.trim())
+            .orElseThrow(() -> new SearchItemNotFoundException(
+                "This search result isn't available anymore. Search again."));
+        if (hotel.type() != TripItemType.HOTEL) {
+            throw new IllegalArgumentException("Only hotels can compare prices across sites");
+        }
+        if (!hotel.destinationKey().equals(provider.destinationKey(trip.getDestination()))) {
+            throw new SearchItemMismatchException("This hotel is from a search for a different trip. Search again.");
+        }
+        long nights = Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(hotel.date(), hotel.endDate()));
+        return new HotelPricesResponse(hotel.itemId(), hotel.name(), "USD", hotel.date(), hotel.endDate(),
+            (int) nights, provider.hotelSitePrices(hotel, trip.getNumberOfTravelers()));
     }
 
     // ---------- Pricing (also used when adding an item) ----------
@@ -185,6 +222,31 @@ public class TravelSearchService {
                     null, null, null, text(p.keyword(), "keyword"), minRating);
             }
         };
+    }
+
+    // "kix, itm" -> "KIX,ITM": one to three 3-letter airport codes, or null when not given
+    private static String parseAirports(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String clean = value.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        if (!clean.matches("[A-Z]{3}(,[A-Z]{3}){0,2}")) {
+            throw new IllegalArgumentException("to must be 3-letter airport codes like KIX, or KIX,ITM");
+        }
+        return clean;
+    }
+
+    // Up to 30 names to leave out, each at most 120 characters
+    private static List<String> parseExclude(List<String> names) {
+        if (names == null) {
+            return List.of();
+        }
+        return names.stream()
+            .filter(n -> n != null && !n.isBlank())
+            .map(n -> n.trim().length() > 120 ? n.trim().substring(0, 120) : n.trim())
+            .distinct()
+            .limit(30)
+            .toList();
     }
 
     private static void inTrip(LocalDate date, String name, Trip trip) {

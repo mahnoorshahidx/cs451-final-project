@@ -124,10 +124,23 @@ public class ExpenseService {
     }
 
     // Delete an expense from the trip.
+    // Itinerary items marked as booked with it go back to "not booked".
     @Transactional
     public void delete(Long tripId, Long expenseId, Long userId) {
         editableTrip(tripId, userId);
         expenses.delete(ownedExpense(tripId, expenseId));
+        if (activityRepository != null) {
+            activityRepository.clearBookedExpense(expenseId);
+        }
+    }
+
+    // Set by Spring; null in hand-built tests
+    private com.tripbudgetplanner.backend.itinerary.ItineraryActivityRepository activityRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setActivityRepository(
+            com.tripbudgetplanner.backend.itinerary.ItineraryActivityRepository activityRepository) {
+        this.activityRepository = activityRepository;
     }
 
     // Calculate total spending and spending by category.

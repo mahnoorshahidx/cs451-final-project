@@ -84,7 +84,19 @@ public class TripBudgetService {
         return budgetRepository.save(budget);
     }
 
-    // UC6: adds an amount to one budget category (updateBudget=true).
+    // The original form: the amount is added on top of the category
+    @Transactional
+    public BudgetChange addToCategory(Long tripId, String standardCategory, BigDecimal amount,
+                                      SupportedCurrency amountCurrency, ExchangeRates rates, Long userId) {
+        return addToCategory(tripId, standardCategory, amount, amountCurrency, rates, userId, null);
+    }
+
+    // UC6: puts a search item's cost into one budget category (updateBudget=true).
+    //  - alreadyPlanned (optional, in amountCurrency): what earlier search items in this category
+    //    already put in the budget. With it, the category becomes AT LEAST alreadyPlanned + amount,
+    //    so a planned flight replaces the trip's flight estimate instead of being added on top of it.
+    //    The returned amountAdded is how much the category actually grew (can be 0).
+    //    Without it (null), the amount is simply added to the category.
     //  - amount is in amountCurrency (the trip's currency) and is converted to the budget's
     //    currency with the given rates, so the whole request uses one rate snapshot
     //  - an existing category with a matching name is reused ("flight" -> "Flights")
@@ -94,7 +106,8 @@ public class TripBudgetService {
     // Must run inside the caller's transaction, after the caller locked the trip.
     @Transactional
     public BudgetChange addToCategory(Long tripId, String standardCategory, BigDecimal amount,
-                                      SupportedCurrency amountCurrency, ExchangeRates rates, Long userId) {
+                                      SupportedCurrency amountCurrency, ExchangeRates rates, Long userId,
+                                      BigDecimal alreadyPlanned) {
         tripAccess.editableTrip(tripId, userId);
         budgetRepository.lockTrip(tripId);
 
@@ -114,8 +127,11 @@ public class TripBudgetService {
         }
         SupportedCurrency budgetCurrency = SupportedCurrency.fromCode(budget.getCurrency());
 
-        // Convert into the budget's currency (same snapshot as the rest of the request)
-        BigDecimal added = amount;
+        // Convert into the budget's currency (same snapshot as the rest of the request).
+        // With alreadyPlanned, what's converted is everything planned in the category, this item included.
+        BigDecimal plannedTotal = alreadyPlanned == null ? null : alreadyPlanned.max(BigDecimal.ZERO).add(amount);
+        BigDecimal toConvert = plannedTotal != null ? plannedTotal : amount;
+        BigDecimal added = toConvert;
         RateInfo conversion = null;
         if (budgetCurrency != amountCurrency) {
             if (currencyService == null) {
@@ -123,7 +139,7 @@ public class TripBudgetService {
             }
             // Use the caller's snapshot; load one only if the caller didn't need rates itself
             ExchangeRates snapshot = rates != null ? rates : currencyService.currentRates();
-            ConversionResponse converted = currencyService.convert(amount, amountCurrency, budgetCurrency, snapshot);
+            ConversionResponse converted = currencyService.convert(toConvert, amountCurrency, budgetCurrency, snapshot);
             added = converted.convertedAmount();
             conversion = RateInfo.of(converted);
         }
@@ -138,7 +154,14 @@ public class TripBudgetService {
         }
 
         BigDecimal allocationBefore = budget.getAllocations().getOrDefault(category, BigDecimal.ZERO);
-        BigDecimal allocationAfter = allocationBefore.add(added);
+        BigDecimal allocationAfter;
+        if (plannedTotal != null) {
+            // "added" is everything planned in this category, in the budget's currency
+            allocationAfter = allocationBefore.max(added);
+            added = allocationAfter.subtract(allocationBefore);
+        } else {
+            allocationAfter = allocationBefore.add(added);
+        }
         BigDecimal totalBefore = budget.getTotalAmount();
         BigDecimal allocatedAfter = totalAllocated(budget).add(added);
         BigDecimal totalAfter = allocatedAfter.max(totalBefore);

@@ -3,6 +3,47 @@
 Search flights, hotels, restaurants and activities for a trip, add a result to the itinerary,
 and optionally add its estimated cost to the budget. Backend only.
 
+## Live search (default)
+
+`app.search.provider=ai` (environment variable `SEARCH_PROVIDER`, default `ai`):
+
+| Type | Where results come from | Prices | Key |
+|---|---|---|---|
+| Flights | **Google Flights** via SerpApi (`GoogleTravelSearch`) | Exact Google fare, 1 adult, round trip, economy, taxes included. Group total = fare x travelers | `SERPAPI_KEY` |
+| Hotels | **Google Hotels** via SerpApi | Google's lowest nightly rate for 2 adults (one room) for the exact dates. Rooms = travelers / 2, rounded up | `SERPAPI_KEY` |
+| Restaurants, activities | **Claude with web search** (`AiTravelSearchProvider`) | AI estimates (`details.priceSource = "ai_estimate"`) | `ANTHROPIC_API_KEY` |
+
+Without the needed key, that search answers **503** with a message saying which key to set.
+`SEARCH_PROVIDER=mock` switches everything back to the demo data below.
+
+**Flights**
+- `to` is required: the destination airport code, or up to 3 separated by commas (`KIX`, `HND,NRT`).
+  The page fills it in for common cities; Google uses the trip's other filters as usual.
+- Up to 30 results, cheapest first. Google only returns the outbound legs here: the return flight is picked on
+  Google Flights (`details.url` opens this exact search). `returnStartTime` is `null`.
+- `details`: `airline`, `outboundFlight` (flight numbers), `from`, `to`, `stops`, `layovers`, `durationText`
+  (outbound), `arrivesDate` (when it lands on a later day), `typicalLowUsd` / `typicalHighUsd` (Google's typical range).
+
+**Hotels**
+- Up to 30 results in Google's order. Hotels without a price for the dates are left out.
+- `details`: `url` (hotel website, or Google Hotels), `stars`, `reviews`, `stayTotalUsd` (one room, whole stay),
+  `siteRates` (other booking sites' nightly rates, when Google lists them), `mapsUrl`, `bookingSearchUrl`.
+- `priceNote` says whether taxes and fees are included.
+
+**Restaurants and activities (AI)**
+- The top 5 real places with `details.url` (kept only if the AI's search found that website; otherwise a Google search),
+  `summary`, `priceNote`, and `priceFromUsd` (lower "from" price; the budget uses the usual price).
+- **New results:** repeat `exclude` with names already shown (at most 30). Commas in names are read as separators.
+
+**Memory and cost**
+- Results are kept in memory for 6 hours, so `POST /search/items` uses the exact price that was shown. After a
+  backend restart, search again.
+- The same flight or hotel search within 60 minutes (restaurants/activities: 30) is answered from memory.
+  SerpApi's free plan has 250 searches a month; each AI search uses up to `app.search.ai.max-web-searches` (6)
+  web searches.
+
+## Demo data (`SEARCH_PROVIDER=mock`)
+
 > **All results are demo data.** They come from `MockTravelSearchProvider`: realistic but invented
 > names (ending in "(demo)"), placeholder airlines ("Demo Air") and estimated prices. Show the
 > `notice` from the response, or check `GET /api/search/provider` and show a "Demo data" banner

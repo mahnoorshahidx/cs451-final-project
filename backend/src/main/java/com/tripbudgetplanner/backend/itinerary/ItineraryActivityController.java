@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.tripbudgetplanner.backend.itinerary.dto.BookActivityRequest;
+import com.tripbudgetplanner.backend.itinerary.dto.BookActivityResponse;
 import com.tripbudgetplanner.backend.itinerary.dto.ItineraryActivityRequest;
 import com.tripbudgetplanner.backend.itinerary.dto.ItineraryActivityResponse;
 import com.tripbudgetplanner.backend.itinerary.dto.ItineraryGenerationRequest;
@@ -98,6 +100,18 @@ public class ItineraryActivityController {
         activityService.deleteAllActivities(tripId, userId);
 
         return ResponseEntity.noContent().build();
+    }
+
+    // UC11: mark an item as booked, recording what was actually paid as an expense
+    @PostMapping("/{activityId}/booking")
+    public ResponseEntity<BookActivityResponse> markBooked(
+            @PathVariable Long tripId,
+            @PathVariable Long activityId,
+            @Valid @RequestBody BookActivityRequest request,
+            @AuthenticationPrincipal Long userId) {
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(activityService.markBooked(tripId, activityId, request, userId));
     }
 
     // Delete an existing activity.

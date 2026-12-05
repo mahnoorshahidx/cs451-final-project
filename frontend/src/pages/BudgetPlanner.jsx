@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowRight, CalendarDays, Coffee, Crown, Plus, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, CalendarDays, Coffee, Crown, Plus, Search, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import BudgetDonut from "../components/BudgetDonut";
 import ExpenseTracker from "../components/ExpenseTracker";
 import { getBudget, getBudgetOverview, getTrip, getSavings } from "../api/api";
 import { canEditTrip } from "../lib/tripPermissions";
 import { categoryMeta } from "../lib/budgetCategories";
+import { searchForCategory, searchLink } from "../lib/travelSearch";
+import { todayIso } from "../lib/formatDate";
 import { countdown, daysBetween, envelopes, makeMoney, shortDate, splitTrips } from "../lib/tripMoney";
 import "../styles/Dashboard.css";
 import "../styles/BudgetPages.css";
@@ -66,6 +68,8 @@ function Envelopes({ trip, budget, canEdit }) {
   const { total, items, buffer } = envelopes(budget);
   const rows = [...items, ...(buffer > 0 ? [{ name: "Buffer", amount: buffer, buffer: true }] : [])];
   const pct = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
+  // Search links only make sense before the trip is over
+  const canSearch = trip.endDate >= todayIso();
 
   if (items.length === 0) {
     return (
@@ -107,6 +111,11 @@ function Envelopes({ trip, budget, canEdit }) {
             <span className="bp-env-name">
               {r.name}
               <small>{r.buffer ? "Not assigned yet: room for surprises" : categoryMeta(r.name).description}</small>
+              {!r.buffer && canSearch && searchForCategory(r.name) && (
+                <Link to={searchLink(trip.tripId, { type: searchForCategory(r.name).type })} className="bp-env-find">
+                  <Search size={13} aria-hidden="true" /> {searchForCategory(r.name).label}
+                </Link>
+              )}
             </span>
             <span className="bp-env-bar" aria-hidden="true">
               <span style={{ width: `${pct(r.amount)}%` }} />

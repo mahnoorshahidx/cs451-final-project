@@ -34,6 +34,19 @@ public interface ItineraryActivityRepository
     // UC6: does any activity have a cost? (used by the trip currency protection)
     boolean existsByTripIdAndEstimatedCostIsNotNull(Long tripId);
 
+    // UC6: what earlier search items of one type put in the budget: the sum of their costs
+    // (in the given currency) for items added with updateBudget=true
+    @Query("select coalesce(sum(a.estimatedCost), 0) from ItineraryActivity a"
+        + " where a.trip.id = :tripId and a.sourceType = :sourceType"
+        + " and a.budgetAmountAdded is not null and a.costCurrency = :currency")
+    java.math.BigDecimal sumBudgetedCost(@Param("tripId") Long tripId, @Param("sourceType") String sourceType,
+                                         @Param("currency") String currency);
+
+    // When an expense is deleted, items marked as booked with it are no longer booked
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update ItineraryActivity a set a.bookedExpenseId = null where a.bookedExpenseId = :expenseId")
+    int clearBookedExpense(@Param("expenseId") Long expenseId);
+
     // Deletes all of a trip's activities, including search results (used when the trip is deleted, UC12)
     void deleteByTripId(Long tripId);
 

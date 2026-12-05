@@ -100,8 +100,12 @@ public class TripItemService {
         ItineraryActivity costEntry = activities.get(0);
         BudgetChange budgetChange = null;
         if (Boolean.TRUE.equals(request.updateBudget())) {
+            // What earlier search items of this kind already put in the budget, so the category
+            // becomes at least the planned items' total instead of growing on top of its estimate
+            java.math.BigDecimal alreadyPlanned = activityRepository.sumBudgetedCost(tripId, item.type().name(),
+                currency.name());
             budgetChange = budgetService.addToCategory(tripId, item.type().getBudgetCategory(),
-                priced.estimatedTotal(), currency, rates, userId);
+                priced.estimatedTotal(), currency, rates, userId, alreadyPlanned);
             costEntry.setBudgetAmountAdded(budgetChange.amountAdded(), budgetChange.currency());
         }
 
@@ -119,7 +123,7 @@ public class TripItemService {
             saved.stream().map(ItineraryActivityService::toResponse).toList(),
             priced.withAlreadyAdded(),
             budgetChange,
-            provider.live() ? null : TravelSearchService.DEMO_NOTICE);
+            provider.notice());
     }
 
     // ---------- Checks ----------
@@ -180,21 +184,24 @@ public class TripItemService {
                     "Flight " + flights + " (" + item.details().get("outboundFlight") + ")", flights,
                     item.date(), item.startTime(), item.endTime(),
                     join(item.details().get("airline") + ", " + stops(item) + ". Round trip. " + priceNote
-                        + (item.endTime() == null ? " Arrives the next day." : ""), userNotes));
+                        + (item.startTime() != null && item.endTime() == null ? " Arrives the next day." : "")
+                        + linkNote(item), userNotes));
                 out.setEstimatedCost(priced.estimatedTotal(), currency.name());
 
                 ItineraryActivity ret = entry(trip, item, RETURN,
                     "Return flight " + back + " (" + item.details().get("returnFlight") + ")", back,
                     item.endDate(), item.returnStartTime(), item.returnEndTime(),
                     join("Price included with the outbound flight on " + item.date() + "."
-                        + (item.returnEndTime() == null ? " Arrives the next day." : ""), userNotes));
+                        + (item.returnStartTime() != null && item.returnEndTime() == null ? " Arrives the next day." : ""),
+                        userNotes));
                 result.add(out);
                 result.add(ret);
             }
             case HOTEL -> {
                 ItineraryActivity stay = entry(trip, item, MAIN, "Check in: " + item.name(), item.location(),
                     item.date(), item.startTime(), null,
-                    join(item.quantityDescription() + ", check out " + item.endDate() + ". " + priceNote, userNotes));
+                    join(item.quantityDescription() + ", check out " + item.endDate() + ". " + priceNote + linkNote(item),
+                        userNotes));
                 stay.setEstimatedCost(priced.estimatedTotal(), currency.name());
                 result.add(stay);
             }
@@ -202,7 +209,7 @@ public class TripItemService {
                 LocalTime start = startOverride != null ? startOverride : item.startTime();
                 LocalTime end = start.plus(Duration.between(item.startTime(), item.endTime()));
                 ItineraryActivity visit = entry(trip, item, MAIN, item.name(), item.location(),
-                    item.date(), start, end, join(priceNote, userNotes));
+                    item.date(), start, end, join(priceNote + linkNote(item), userNotes));
                 visit.setEstimatedCost(priced.estimatedTotal(), currency.name());
                 result.add(visit);
             }
@@ -223,6 +230,12 @@ public class TripItemService {
         activity.setNotes(notes);
         activity.setSource(item.type().name(), provider.name(), item.itemId(), segment);
         return activity;
+    }
+
+    // AI search results keep the page they were found on
+    private static String linkNote(ProviderItem item) {
+        String url = item.details() == null ? null : item.details().get("url");
+        return url == null || url.isBlank() ? "" : "\n" + url;
     }
 
     private static String stops(ProviderItem item) {

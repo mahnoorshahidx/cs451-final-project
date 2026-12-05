@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BedDouble, Bus, CalendarDays, Car, CheckSquare, Landmark, MapPin, Pencil, Plane,
-  RefreshCw, ShoppingBag, Sparkles, Square, Ticket, TrainFront, Trash2, Trees, UtensilsCrossed,
+  BadgeCheck, RefreshCw, Search, ShoppingBag, Sparkles, Square, Ticket, TrainFront, Trash2, Trees, UtensilsCrossed,
 } from "lucide-react";
 import {
   listItineraryActivities,
@@ -11,6 +11,7 @@ import {
   deleteItineraryActivity,
   deleteItinerary,
   generateItinerary,
+  markActivityBooked,
 } from "../api/api";
 import useDestinationPhoto from "../lib/useDestinationPhoto";
 import {
@@ -22,6 +23,7 @@ import {
 import ConfirmDialog from "./ConfirmDialog";
 import { todayIso } from "../lib/formatDate";
 import { canEditTrip } from "../lib/tripPermissions";
+import { searchLink } from "../lib/travelSearch";
 
 import "../styles/Itinerary.css";
 
@@ -146,9 +148,63 @@ function sameActivity(activity, request) {
 // standalone: the saved itinerary page (not step 4 of the create flow).
 // onGenerated(activities): called with activities the AI added here, so the create flow can discard them.
 // onDeleted(): called after "Delete itinerary".
+// UC11: what was actually paid for a planned item. Saving records it as an expense, so it shows
+// under Actual expenses on the Budget page; the planned amount in the budget stays the same.
+function BookingForm({ trip, activity, currency, onBooked, onCancel }) {
+  const [amount, setAmount] = useState(activity.estimatedCost != null ? String(activity.estimatedCost) : "");
+  const [date, setDate] = useState(todayIso());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(e) {
+    e.preventDefault();
+    const value = Number(amount);
+    if (!(value > 0)) return setError("Enter what you paid, more than 0.");
+    setSaving(true);
+    setError("");
+    try {
+      const result = await markActivityBooked(trip.id, activity.id, {
+        amount: Math.round(value * 100) / 100,
+        expenseDate: date,
+        description: activity.title,
+      });
+      onBooked(result.activity);
+    } catch (err) {
+      setError(err.message || "Couldn't save the booking.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="itinerary-booking-form" onSubmit={save}>
+      <p>What did you actually pay? This is added to your actual expenses.</p>
+      <div className="itinerary-booking-fields">
+        <label>
+          Amount paid ({currency})
+          <input type="number" min="0" step="0.01" inputMode="decimal" value={amount}
+            onChange={(e) => setAmount(e.target.value)} required />
+        </label>
+        <label>
+          Paid on
+          <input type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+        </label>
+      </div>
+      {error && <p role="alert" className="itinerary-booking-error">{error}</p>}
+      <div className="itinerary-booking-actions">
+        <button type="button" className="itinerary-viewer-cancel" onClick={onCancel} disabled={saving}>Cancel</button>
+        <button type="submit" className="itinerary-viewer-save" disabled={saving}>
+          {saving ? "Saving..." : "Save as booked"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function ItineraryViewer({ trip, standalone = false, onGenerated, onDeleted }) {
   const canEdit = canEditTrip(trip);
   const [activities, setActivities] = useState([]);
+  // The planned item whose "Mark as booked" form is open
+  const [bookingId, setBookingId] = useState(null);
   const [photo, clearPhoto] = useDestinationPhoto(trip?.destination);
   // Which load finished last ({ key, error }); "loading" while it doesn't match the current key
   const [loaded, setLoaded] = useState({ key: "", error: "" });
@@ -692,6 +748,15 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
                       >
                         <Pencil size={15} aria-hidden="true" /> Edit day
                       </button>
+                      {!ended && (
+                        <Link
+                          to={searchLink(trip.id, { type: "activities", date: key, fromItinerary: true })}
+                          className="itinerary-viewer-edit itinerary-viewer-search"
+                          aria-label={`Add to Day ${day} from search`}
+                        >
+                          <Search size={15} aria-hidden="true" /> Add from search
+                        </Link>
+                      )}
                         </div>
                     )}
                 </header>
@@ -765,10 +830,15 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
                           {activity.sourceType && (
                             <span className="itinerary-viewer-source">
                               {activity.sourceType === "FLIGHT"
-                                ? "Booked flight"
+                                ? "Planned flight"
                                 : activity.sourceType === "HOTEL"
-                                ? "Booked hotel"
+                                ? "Planned stay"
                                 : "From travel search"}
+                            </span>
+                          )}
+                          {activity.bookedExpenseId != null && (
+                            <span className="itinerary-viewer-booked">
+                              <BadgeCheck size={13} aria-hidden="true" /> Booked
                             </span>
                           )}
 
@@ -792,6 +862,26 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
                             <p className="itinerary-viewer-location"><MapPin size={14} aria-hidden="true" /> {activity.location}</p>
                           )}
                           {activity.notes && <p className="itinerary-viewer-notes">{activity.notes}</p>}
+                          {canEdit && activity.sourceType && activity.estimatedCost != null &&
+                            activity.bookedExpenseId == null && bookingId !== activity.id && (
+                            <button type="button" className="itinerary-viewer-edit itinerary-book-btn"
+                              onClick={() => setBookingId(activity.id)} disabled={locked}>
+                              <BadgeCheck size={15} aria-hidden="true" /> Mark as booked
+                            </button>
+                          )}
+                          {bookingId === activity.id && (
+                            <BookingForm
+                              trip={trip}
+                              activity={activity}
+                              currency={activity.costCurrency || tripCurrency}
+                              onCancel={() => setBookingId(null)}
+                              onBooked={(updated) => {
+                                setActivities((current) => current.map((a) => (a.id === updated.id ? updated : a)));
+                                setBookingId(null);
+                                setNotice(`"${updated.title}" is marked as booked. What you paid is under Actual expenses on the Budget page.`);
+                              }}
+                            />
+                          )}
                         </article>
                       </li>
                     ))}

@@ -23,4 +23,15 @@ public interface TravelSearchProvider {
 
     // How this provider names a destination, used to check an item belongs to the trip
     String destinationKey(String destination);
+
+    // Every booking site's price for one hotel result. Only live providers can; others say so.
+    default List<com.tripbudgetplanner.backend.search.dto.HotelPricesResponse.SitePrice> hotelSitePrices(
+            ProviderItem hotel, int travelers) {
+        throw new IllegalArgumentException("Comparing prices isn't available with demo data");
+    }
+
+    // A line to show with the results (null for none). Demo data says so by default.
+    default String notice() {
+        return live() ? null : TravelSearchService.DEMO_NOTICE;
+    }
 }

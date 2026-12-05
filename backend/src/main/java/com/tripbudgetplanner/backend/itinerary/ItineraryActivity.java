@@ -77,6 +77,10 @@ public class ItineraryActivity {
     @Column(name = "budget_amount_currency", length = 3, columnDefinition = "CHAR(3)")
     private String budgetAmountCurrency;
 
+    // The actual expense recorded when this item was marked as booked (UC11), or null
+    @Column(name = "booked_expense_id")
+    private Long bookedExpenseId;
+
     // Required by JPA.
     public ItineraryActivity() {}
 
@@ -171,6 +175,9 @@ public class ItineraryActivity {
 
     public BigDecimal getBudgetAmountAdded() { return budgetAmountAdded; }
     public String getBudgetAmountCurrency() { return budgetAmountCurrency; }
+
+    public Long getBookedExpenseId() { return bookedExpenseId; }
+    public void setBookedExpenseId(Long bookedExpenseId) { this.bookedExpenseId = bookedExpenseId; }
 
     public void setBudgetAmountAdded(BigDecimal amount, String currency) {
         this.budgetAmountAdded = amount;
