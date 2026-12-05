@@ -180,6 +180,14 @@ class AiTravelSearchProviderTest {
     }
 
     @Test
+    void aDayTripAreaIsSearchedInsteadOfTheWholeDestination() {
+        String prompt = AiTravelSearchProvider.userPrompt(restaurants().withArea("Nara"), LocalDate.of(2026, 12, 2));
+
+        assertTrue(prompt.contains("Search in: Nara"));
+        assertTrue(prompt.contains("Trip destination: Kyoto, Japan"));
+    }
+
+    @Test
     void flightsAndHotelsComeFromGoogleNotTheAiAndAreKeptForAdding() {
         SearchCriteria flights = new SearchCriteria(TripItemType.FLIGHT, "Kyoto", START, END, 2, "ORD", null, null,
             null, null).withDestinationAirports("KIX");

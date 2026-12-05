@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -182,6 +181,14 @@ public class GoogleTravelSearch {
         if (departs != null && arrives != null && !arrives.toLocalDate().equals(departs.toLocalDate())) {
             details.put("arrivesDate", arrives.toLocalDate().toString());
         }
+        // Lets the person pick the return flight for this outbound (returnFlights)
+        String token = option.path("departure_token").asString();
+        if (!token.isBlank()) {
+            details.put("departureToken", token);
+        }
+        if (c.destinationAirports() != null) {
+            details.put("searchTo", c.destinationAirports());
+        }
         JsonNode range = insights.path("typical_price_range");
         if (range.size() == 2) {
             details.put("typicalLowUsd", range.get(0).asString());
@@ -194,12 +201,133 @@ public class GoogleTravelSearch {
         LocalTime end = departs != null && arrives != null && arrives.toLocalDate().equals(departs.toLocalDate())
             ? arrives.toLocalTime() : null;
 
-        return new ProviderItem("ai-flight-" + UUID.randomUUID(), TripItemType.FLIGHT,
+        // The same flights on the same dates always get the same ID (see ItemIds)
+        String id = ItemIds.of("ai-flight", from, to, c.startDate().toString(), c.endDate().toString(),
+            String.join(",", numbers), details.get("airline"));
+        return new ProviderItem(id, TripItemType.FLIGHT,
             details.get("airline"), route.toString(), null,
             c.startDate(), c.endDate(), start, end, null, null,
             PriceBasis.PER_PERSON_ROUND_TRIP, price, PRICE_CURRENCY,
             travelers, travelers + (travelers == 1 ? " traveler" : " travelers"),
             destinationKey, travelers, details);
+    }
+
+    // ---------- Return flights for one outbound ----------
+
+    // Google's return flights for one outbound result, cheapest first. Each comes back as a full
+    // round trip: the outbound's flights and times plus the return's, at Google's exact price for
+    // that pair (1 adult). One more SerpApi search.
+    public List<ProviderItem> returnFlights(ProviderItem outbound) {
+        Map<String, String> d = outbound.details();
+        String token = d == null ? null : d.get("departureToken");
+        if (token == null || token.isBlank()) {
+            throw new IllegalArgumentException("Google didn't give return flights for this result. Search again.");
+        }
+        if (!isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Return flights need SERPAPI_KEY.");
+        }
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("engine", "google_flights");
+        params.put("departure_id", d.get("from"));
+        params.put("arrival_id", d.getOrDefault("searchTo", d.get("to")));
+        params.put("outbound_date", outbound.date().toString());
+        params.put("return_date", outbound.endDate().toString());
+        params.put("type", "1");
+        params.put("travel_class", "1");
+        params.put("adults", "1");
+        params.put("currency", PRICE_CURRENCY.name());
+        params.put("hl", "en");
+        params.put("gl", "us");
+        params.put("departure_token", token);
+        try {
+            return readReturns(serpApi.search(params), outbound);
+        } catch (SerpApiException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Google results aren't available right now (" + e.getMessage() + "). Try again in a minute.");
+        }
+    }
+
+    List<ProviderItem> readReturns(JsonNode root, ProviderItem outbound) {
+        String googleUrl = root.path("search_metadata").path("google_flights_url").asString();
+        List<JsonNode> options = new ArrayList<>();
+        root.path("best_flights").forEach(options::add);
+        root.path("other_flights").forEach(options::add);
+
+        List<ProviderItem> items = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (JsonNode option : options) {
+            BigDecimal price = number(option.path("price"));
+            JsonNode legs = option.path("flights");
+            if (price == null || legs.size() == 0) {
+                continue;
+            }
+            LocalDateTime departs = dateTime(legs.get(0).path("departure_airport").path("time"));
+            LocalDateTime arrives = dateTime(legs.get(legs.size() - 1).path("arrival_airport").path("time"));
+            Set<String> airlines = new LinkedHashSet<>();
+            for (String a : outbound.details().getOrDefault("airline", "").split(" \\+ ")) {
+                if (!a.isBlank()) {
+                    airlines.add(a);
+                }
+            }
+            List<String> numbers = new ArrayList<>();
+            for (JsonNode leg : legs) {
+                String airline = leg.path("airline").asString();
+                if (!airline.isBlank()) {
+                    airlines.add(airline);
+                }
+                String number = leg.path("flight_number").asString();
+                if (!number.isBlank()) {
+                    numbers.add(number);
+                }
+            }
+            if (!seen.add(String.join(",", numbers) + "|" + price)) {
+                continue;
+            }
+            List<String> stops = new ArrayList<>();
+            for (JsonNode layover : option.path("layovers")) {
+                String id = layover.path("id").asString();
+                stops.add(minutes(layover.path("duration").asInt()) + " in " + layover.path("name").asString()
+                    + (id.isBlank() ? "" : " (" + id + ")"));
+            }
+
+            Map<String, String> details = new LinkedHashMap<>(outbound.details());
+            details.remove("departureToken");
+            details.remove("typicalLowUsd");
+            details.remove("typicalHighUsd");
+            details.put("airline", String.join(" + ", airlines));
+            details.put("returnFlight", numbers.isEmpty() ? details.get("airline") : String.join(", ", numbers));
+            details.put("returnStops", String.valueOf(stops.size()));
+            if (!stops.isEmpty()) {
+                details.put("returnLayovers", String.join("; ", stops));
+            } else {
+                details.remove("returnLayovers");
+            }
+            int total = option.path("total_duration").asInt();
+            if (total > 0) {
+                details.put("returnDurationText", minutes(total));
+            }
+            if (departs != null && arrives != null && !arrives.toLocalDate().equals(departs.toLocalDate())) {
+                details.put("returnArrivesDate", arrives.toLocalDate().toString());
+            }
+            details.put("returnChosen", "true");
+            details.put("priceNote", "Google Flights fare for 1 adult for this outbound and return, economy, "
+                + "taxes included");
+            if (!googleUrl.isBlank()) {
+                details.put("url", googleUrl);
+            }
+
+            LocalTime returnStart = departs == null ? null : departs.toLocalTime();
+            LocalTime returnEnd = departs != null && arrives != null
+                && arrives.toLocalDate().equals(departs.toLocalDate()) ? arrives.toLocalTime() : null;
+            String id = ItemIds.of("ai-flight", details.get("from"), details.get("to"), outbound.date().toString(),
+                outbound.endDate().toString(), details.get("outboundFlight"), details.get("returnFlight"));
+            items.add(new ProviderItem(id, TripItemType.FLIGHT, details.get("airline"), outbound.location(), null,
+                outbound.date(), outbound.endDate(), outbound.startTime(), outbound.endTime(), returnStart, returnEnd,
+                PriceBasis.PER_PERSON_ROUND_TRIP, price, PRICE_CURRENCY, outbound.quantity(),
+                outbound.quantityDescription(), outbound.destinationKey(), outbound.travelers(), details));
+        }
+        items.sort((a, b) -> a.unitPrice().compareTo(b.unitPrice()));
+        return items.size() > MAX_RESULTS ? items.subList(0, MAX_RESULTS) : items;
     }
 
     // ---------- Hotels ----------
@@ -303,7 +431,10 @@ public class GoogleTravelSearch {
                 + "&group_adults=" + travelers + "&no_rooms=" + rooms);
 
             LocalTime checkIn = clock(p.path("check_in_time").asString());
-            items.add(new ProviderItem("ai-hotel-" + UUID.randomUUID(), TripItemType.HOTEL, name,
+            // The same property on the same dates always gets the same ID (see ItemIds)
+            String id = ItemIds.of("ai-hotel", token.isBlank() ? name : token, c.startDate().toString(),
+                c.endDate().toString());
+            items.add(new ProviderItem(id, TripItemType.HOTEL, name,
                 nearby(p), rating, c.startDate(), c.endDate(),
                 checkIn != null ? checkIn : LocalTime.of(15, 0), null, null, null,
                 PriceBasis.PER_ROOM_PER_NIGHT, unit, PRICE_CURRENCY,

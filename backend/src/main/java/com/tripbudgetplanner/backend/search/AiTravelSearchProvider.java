@@ -21,7 +21,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
@@ -199,6 +198,20 @@ public class AiTravelSearchProvider implements TravelSearchProvider {
         return prices;
     }
 
+    @Override
+    public List<ProviderItem> flightReturns(ProviderItem outbound) {
+        String key = "returns|" + outbound.itemId();
+        StoredSearch earlier = searches.get(key);
+        if (earlier != null && earlier.at().plus(GOOGLE_REUSE).isAfter(clock.instant())) {
+            return earlier.items();
+        }
+        List<ProviderItem> found = google.returnFlights(outbound);
+        Instant now = clock.instant();
+        found.forEach(item -> items.put(item.itemId(), new Stored(item, now)));
+        searches.put(key, new StoredSearch(found, now));
+        return found;
+    }
+
     // Every Google result (up to 30, cheapest flights first). The search service applies the price
     // filter, sorting and limit; the page shows 5 at a time.
     private List<ProviderItem> googleSearch(SearchCriteria c) {
@@ -236,6 +249,10 @@ public class AiTravelSearchProvider implements TravelSearchProvider {
         StringBuilder p = new StringBuilder();
         p.append("Today is ").append(LONG_DATE.format(today)).append(".\n");
         p.append("Trip destination: ").append(c.destination()).append('\n');
+        if (c.area() != null) {
+            p.append("Search in: ").append(c.area()).append(" (the traveler is there for the day; only include ")
+                .append("places in or near ").append(c.area()).append(", not elsewhere in the destination)\n");
+        }
         p.append("Travelers: ").append(c.travelers()).append('\n');
 
         switch (c.type()) {
@@ -371,11 +388,12 @@ public class AiTravelSearchProvider implements TravelSearchProvider {
         String host = host(url);
         boolean trusted = host != null && knownHosts.stream().anyMatch(h -> h.equals(host)
             || h.endsWith("." + host) || host.endsWith("." + h));
-        put(details, "url", trusted ? url : googleSearch(name + " " + (location != null ? location : c.destination())));
+        put(details, "url", trusted ? url : googleSearch(name + " " + (location != null ? location : c.area() != null ? c.area() : c.destination())));
         put(details, "source", trusted ? host.replaceFirst("^www\\.", "") : "google.com");
 
         int travelers = Math.max(1, c.travelers());
-        String id = "ai-" + c.type().name().toLowerCase(Locale.ROOT) + "-" + UUID.randomUUID();
+        // The same place on the same day always gets the same ID (see ItemIds)
+        String id = ItemIds.of("ai-" + c.type().name().toLowerCase(Locale.ROOT), name, String.valueOf(c.startDate()));
         put(details, "priceSource", "ai_estimate");
         String destKey = destinationKey(c.destination());
 
@@ -390,7 +408,7 @@ public class AiTravelSearchProvider implements TravelSearchProvider {
                 put(details, "meal", meal);
                 boolean lunch = meal != null && meal.toLowerCase(Locale.ROOT).contains("lunch");
                 LocalTime[] times = times(r, lunch ? LocalTime.of(12, 30) : LocalTime.of(19, 0), Duration.ofMinutes(90));
-                put(details, "mapsUrl", googleMaps(name + " " + c.destination()));
+                put(details, "mapsUrl", googleMaps(name + " " + (c.area() != null ? c.area() : c.destination())));
                 return new ProviderItem(id, c.type(), name, location, rating, c.startDate(), null,
                     times[0], times[1], null, null, PriceBasis.PER_PERSON, price, PRICE_CURRENCY,
                     travelers, travelers + (travelers == 1 ? " person" : " people"), destKey, travelers, details);
@@ -404,7 +422,7 @@ public class AiTravelSearchProvider implements TravelSearchProvider {
                 }
                 boolean group = "PER_GROUP".equals(text(r, "priceBasis", 30));
                 LocalTime[] times = times(r, LocalTime.of(10, 0), length);
-                put(details, "mapsUrl", googleMaps(name + " " + c.destination()));
+                put(details, "mapsUrl", googleMaps(name + " " + (c.area() != null ? c.area() : c.destination())));
                 return new ProviderItem(id, c.type(), name, location, rating, c.startDate(), null,
                     times[0], times[1], null, null, group ? PriceBasis.PER_GROUP : PriceBasis.PER_PERSON,
                     price, PRICE_CURRENCY, group ? 1 : travelers,
@@ -531,7 +549,7 @@ public class AiTravelSearchProvider implements TravelSearchProvider {
         return String.join("|", c.type().name(), destinationKey(c.destination()), String.valueOf(c.startDate()),
             String.valueOf(c.endDate()), String.valueOf(c.travelers()), String.valueOf(c.origin()),
             String.valueOf(c.cuisine()), String.valueOf(c.priceLevel()), String.valueOf(c.keyword()),
-            String.valueOf(c.minRating()), String.valueOf(c.destinationAirports()));
+            String.valueOf(c.minRating()), String.valueOf(c.destinationAirports()), String.valueOf(c.area()));
     }
 
     // Drops stored results past their lifetime, and the oldest ones if there are too many

@@ -12,6 +12,8 @@ import {
   getSavings,
   getTrip,
   getBudget,
+  listTrips,
+  saveMyJar,
   saveSavingsGoal,
 } from "../api/api";
 import { todayIso } from "../lib/formatDate";
@@ -28,6 +30,9 @@ import { canEditTrip } from "../lib/tripPermissions";
 // Top: total saved with a chart of savings over time (and the pace forecast), next to the bank card.
 // Middle: one "jar" per trip, a ring that fills as you save, with one main button.
 // Bottom: recent contributions. Forms open in a dialog. /savings-planner?trip=12 highlights that jar.
+// Shared trips: each person who can save has their own jar (an equal share of the trip goal unless
+// they set their own target), and the trip jar adds everyone's together. Other people's jars and
+// contributions are private; only the trip total is shown.
 
 const STATUS = {
   FUNDED: { label: "Fully funded", tone: "good" },
@@ -196,11 +201,73 @@ function paceLine(trip, savings, money, today) {
   const days = daysBetween(today, target);
   if (days <= 0) return `${money(left)} to go. The target date has passed.`;
   if (days < 45) return `${money(left)} to go · about ${money(left / days)} a day for ${days} day${days === 1 ? "" : "s"}`;
-  const perMonth = savings?.requiredMonthly ?? left / (days / 30.44);
+  const perMonth = trip.myJar?.requiredMonthly ?? savings?.requiredMonthly ?? left / (days / 30.44);
   return `${money(left)} to go · ${money(perMonth)} a month until ${shortDate(target)}`;
 }
 
-function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUseSuggestion }) {
+// On a shared trip the jar shows your own numbers; viewers see the trip total
+function withPersonalJar(trip, savings) {
+  const shared = savings?.tripJar?.shared;
+  if (!shared) return trip;
+  const mine = savings.myJar;
+  return {
+    ...trip,
+    tripJar: savings.tripJar,
+    myJar: mine,
+    savingsTarget: mine ? mine.target : savings.tripJar.target,
+    savedAmount: mine ? mine.saved : savings.tripJar.saved,
+    savingsStatus: mine ? mine.status : savings.status,
+  };
+}
+
+// Your target on a shared trip: an equal share unless you set your own
+function MyJarForm({ trip, onCancel, onSave, busy, error }) {
+  const money = makeMoney(trip.currency);
+  const mine = trip.myJar;
+  const [target, setTarget] = useState(String(Number(mine.target)));
+  const [monthly, setMonthly] = useState(mine.plannedMonthlyContribution != null ? String(mine.plannedMonthlyContribution) : "");
+  const [problem, setProblem] = useState("");
+
+  function submit(e) {
+    e.preventDefault();
+    const t = Number(target);
+    if (!(t > 0)) return setProblem("Your target must be more than 0.");
+    if (monthly !== "" && !(Number(monthly) >= 0)) return setProblem("Monthly savings can't be negative.");
+    onSave({ targetAmount: t, plannedMonthlyContribution: monthly === "" ? null : Number(monthly) });
+  }
+
+  return (
+    <form className="sv-form" onSubmit={submit}>
+      <p className="sv-form-hint">
+        Your equal share of the trip goal is <strong>{money(mine.share)}</strong>. Raise it if you want extra spending
+        money; it only changes your own jar, not the trip budget or anyone else's jar.
+      </p>
+      <label className="tb-field">
+        Your target ({trip.currency})
+        <input className="tb-input" type="number" min="0" step="0.01" inputMode="decimal" value={target}
+          onChange={(e) => { setTarget(e.target.value); setProblem(""); }} />
+      </label>
+      <label className="tb-field">
+        You plan to save each month (optional)
+        <input className="tb-input" type="number" min="0" step="0.01" inputMode="decimal" value={monthly}
+          onChange={(e) => { setMonthly(e.target.value); setProblem(""); }} />
+      </label>
+      {(problem || error) && <p role="alert" className="error-text">{problem || error}</p>}
+      <div className="sv-form-actions">
+        {mine.customTarget && (
+          <button type="button" className="sv-text-btn" disabled={busy}
+            onClick={() => onSave({ targetAmount: null, plannedMonthlyContribution: null })}>
+            Go back to an equal share
+          </button>
+        )}
+        <button type="submit" className="tb-btn tb-btn-primary" disabled={busy}>{busy ? "Saving..." : "Save my jar"}</button>
+        <button type="button" className="tb-btn tb-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEditMine, onUseSuggestion }) {
   const canEdit = canEditTrip(trip);
   const money = makeMoney(trip.currency);
   const when = countdown(trip, today);
@@ -235,7 +302,8 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUse
           <span className={`sv-when is-${when.tone}`}>{when.label}</span>
         </div>
         {canEdit && hasGoal && (
-          <button type="button" className="sv-icon-btn" onClick={onEditGoal} aria-label={`Edit the ${trip.name} goal`} title="Edit goal">
+          <button type="button" className="sv-icon-btn" onClick={onEditGoal} aria-label={`Edit the ${trip.name} trip goal`}
+            title={trip.tripJar ? "Edit the trip goal" : "Edit goal"}>
             <PencilLine size={16} aria-hidden="true" />
           </button>
         )}
@@ -257,13 +325,33 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onUse
 
       {hasGoal ? (
         <div className="sv-jar-info">
+          {trip.tripJar && <p className="sv-jar-label">{trip.myJar ? "Your jar" : "Trip jar"}</p>}
           <p className="sv-jar-amount">
             <strong className="tb-num">{money(trip.savedAmount)}</strong> of {money(trip.savingsTarget)}
           </p>
           <span className={`sv-status is-${status.tone}`}>{status.label}</span>
           <p className="sv-jar-line">{paceLine(trip, savings, money, today)}</p>
-          {projected && trip.savingsStatus !== "FUNDED" && (
+          {projected && trip.savingsStatus !== "FUNDED" && !trip.tripJar && (
             <p className="sv-jar-line">At your pace: funded by {shortDate(projected)}</p>
+          )}
+          {trip.tripJar && trip.myJar && (
+            <div className="sv-tripjar">
+              <p>
+                Trip jar, {trip.tripJar.people} people: <strong className="tb-num">{money(trip.tripJar.saved)}</strong> of{" "}
+                {money(trip.tripJar.target)}
+              </p>
+              <span className="sv-tripjar-bar" aria-hidden="true">
+                <i style={{ width: `${trip.tripJar.percentFunded}%` }} />
+              </span>
+              {canEdit && (
+                <button type="button" className="sv-text-btn" onClick={onEditMine}>
+                  {trip.myJar.customTarget ? "Change my target" : "Set my own target"}
+                </button>
+              )}
+            </div>
+          )}
+          {trip.tripJar && !trip.myJar && (
+            <p className="sv-jar-line">Everyone's savings together. Each person's jar is private.</p>
           )}
         </div>
       ) : (
@@ -367,20 +455,34 @@ export default function SavingsPlanner() {
   // Overview first, then the savings detail of every trip that has a goal
   const load = useCallback(async () => {
     try {
-      const trips = (await getBudgetOverview()).map((trip) => ({
+      const owned = (await getBudgetOverview()).map((trip) => ({
           ...trip,
           role: "OWNER",
       }));
-      const withGoal = trips.filter((t) => t.savingsTarget != null);
+      // Trips shared with you, so you can see your own jar and the trip total there too
+      const shared = (await listTrips().catch(() => []))
+        .filter((t) => t.role && t.role !== "OWNER" && !owned.some((o) => o.tripId === t.id));
+      const sharedSavings = await Promise.all(shared.map((t) => getSavings(t.id).catch(() => null)));
+      const sharedTrips = shared.map((t, i) => ({
+        ...t,
+        tripId: t.id,
+        budgetTotal: null,
+        savingsTarget: sharedSavings[i]?.targetAmount ?? null,
+        savedAmount: sharedSavings[i]?.savedAmount ?? 0,
+        percentFunded: sharedSavings[i]?.percentFunded ?? 0,
+        savingsStatus: sharedSavings[i]?.status ?? null,
+      }));
+
+      const withGoal = owned.filter((t) => t.savingsTarget != null);
       const details = await Promise.all(withGoal.map((t) => getSavings(t.tripId)));
+      const byTrip = {
+        ...Object.fromEntries(withGoal.map((t, i) => [t.tripId, details[i]])),
+        ...Object.fromEntries(sharedTrips.map((t, i) => [t.tripId, sharedSavings[i]])),
+      };
 
-      setSavingsByTrip(
-          Object.fromEntries(
-              withGoal.map((t, i) => [t.tripId, details[i]])
-          )
-      );
-
-      setOverview(trips);
+      setSavingsByTrip(byTrip);
+      // On shared trips, the jar and totals use your own numbers
+      setOverview([...owned, ...sharedTrips].map((t) => withPersonalJar(t, byTrip[t.tripId])));
       setError("");
     } catch (err) {
       setError(err.message || "Could not load your savings.");
@@ -443,7 +545,7 @@ export default function SavingsPlanner() {
 
               if (cancelled) return;
 
-              setSharedTrip({
+              setSharedTrip(withPersonalJar({
                   ...trip,
                   tripId: trip.id,
                   budgetTotal: budget?.totalBudget ?? null,
@@ -451,7 +553,7 @@ export default function SavingsPlanner() {
                   savedAmount: savings?.savedAmount ?? 0,
                   percentFunded: savings?.percentFunded ?? 0,
                   savingsStatus: savings?.status ?? null,
-              });
+              }, savings));
 
               setSavingsByTrip((previous) => ({
                   ...previous,
@@ -496,7 +598,10 @@ export default function SavingsPlanner() {
     if (!s) return [];
     const dated = s.contributions.filter((c) => c.date).map((c) => ({ date: c.date, amount: Number(c.amount) }));
     const firstDate = dated.map((c) => c.date).sort()[0] || today;
-    return Number(s.initialSavedAmount) > 0 ? [{ date: firstDate, amount: Number(s.initialSavedAmount) }, ...dated] : dated;
+    const initialIsMine = !s.tripJar?.shared || t.role === "OWNER";
+    return Number(s.initialSavedAmount) > 0 && initialIsMine
+      ? [{ date: firstDate, amount: Number(s.initialSavedAmount) }, ...dated]
+      : dated;
   });
   const forecast = savingsForecast(chartEntries, goalTotal, lastTarget, today);
 
@@ -532,7 +637,7 @@ export default function SavingsPlanner() {
       const trip = tripsById[id];
       if (!s || !trip) return [];
       const items = s.contributions.map((c) => ({ ...c, trip }));
-      if (Number(s.initialSavedAmount) > 0) {
+      if (Number(s.initialSavedAmount) > 0 && (!s.tripJar?.shared || trip.role === "OWNER")) {
         items.push({ id: `start-${id}`, amount: s.initialSavedAmount, date: null, description: "Already saved when the goal was set", trip, initial: true });
       }
       return items;
@@ -609,6 +714,7 @@ const shownHistory = showAll ? filteredHistory : [];
               busy={busy}
               onAdd={() => setDialog({ tripId: trip.tripId, kind: "add" })}
               onEditGoal={() => setDialog({ tripId: trip.tripId, kind: "goal" })}
+              onEditMine={() => setDialog({ tripId: trip.tripId, kind: "mine" })}
               onUseSuggestion={(s) => {
                 if (!canEditTrip(trip)) return;
 
@@ -765,11 +871,25 @@ const shownHistory = showAll ? filteredHistory : [];
 
       {dialog && dialogTrip && canEditTrip(dialogTrip) && (
         <FormDialog
-          title={dialog.kind === "add" ? `Add money · ${dialogTrip.name}` : `${dialogTrip.savingsTarget != null ? "Edit" : "Set"} goal · ${dialogTrip.name}`}
+          title={
+            dialog.kind === "add"
+              ? `Add money · ${dialogTrip.name}`
+              : dialog.kind === "mine"
+                ? `Your jar · ${dialogTrip.name}`
+                : `${dialogTrip.savingsTarget != null ? "Edit" : "Set"} ${dialogTrip.tripJar ? "trip " : ""}goal · ${dialogTrip.name}`
+          }
           onClose={closeDialog}
           busy={busy}
         >
-          {dialog.kind === "add" ? (
+          {dialog.kind === "mine" && dialogTrip.myJar ? (
+            <MyJarForm
+              trip={dialogTrip}
+              busy={busy}
+              error={formError}
+              onCancel={closeDialog}
+              onSave={(jar) => run(() => saveMyJar(dialogTrip.tripId, jar))}
+            />
+          ) : dialog.kind === "add" ? (
             <LogForm
               accounts={accounts}
               busy={busy}

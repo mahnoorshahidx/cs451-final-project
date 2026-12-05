@@ -63,7 +63,8 @@ public class TravelSearchService {
         String cuisine, String priceLevel, String keyword, String minRating,
         String maxPrice, String sort, String limit,
         List<String> exclude,
-        String to   // flights only: destination airport code(s), "KIX" or "KIX,ITM"
+        String to,   // flights only: destination airport code(s), "KIX" or "KIX,ITM"
+        String near  // restaurants and activities: another city or area for that day (day trip)
     ) {
         // The original form, without exclusions
         public SearchParams(String origin, String departDate, String returnDate,
@@ -71,7 +72,7 @@ public class TravelSearchService {
                             String cuisine, String priceLevel, String keyword, String minRating,
                             String maxPrice, String sort, String limit) {
             this(origin, departDate, returnDate, checkIn, checkOut, date, cuisine, priceLevel, keyword,
-                minRating, maxPrice, sort, limit, null, null);
+                minRating, maxPrice, sort, limit, null, null, null);
         }
     }
 
@@ -87,7 +88,8 @@ public class TravelSearchService {
         SupportedCurrency currency = SupportedCurrency.fromCode(trip.getCurrency());
 
         SearchCriteria criteria = criteria(type, p, trip).withExclude(parseExclude(p.exclude()))
-            .withDestinationAirports(type == TripItemType.FLIGHT ? parseAirports(p.to()) : null);
+            .withDestinationAirports(type == TripItemType.FLIGHT ? parseAirports(p.to()) : null)
+            .withArea(type == TripItemType.RESTAURANT || type == TripItemType.ACTIVITY ? text(p.near(), "near") : null);
         BigDecimal maxPrice = parseMaxPrice(p.maxPrice());
         String sort = parseSort(p.sort());
         int limit = parseLimit(p.limit());
@@ -118,6 +120,38 @@ public class TravelSearchService {
         return new SearchResponse(type.name(), tripId, trip.getDestination(), currency.name(),
             trip.getNumberOfTravelers(), provider.name(), provider.live(), provider.notice(),
             rateInfo, results);
+    }
+
+    // The return flights for one outbound flight result (any trip member), each priced as a full
+    // round trip like a normal search result. Adding one puts both flights on the itinerary.
+    @Transactional(readOnly = true)
+    public SearchResponse flightReturns(Long tripId, String itemId, Long userId) {
+        Trip trip = tripAccess.viewableTrip(tripId, userId);
+        SupportedCurrency currency = SupportedCurrency.fromCode(trip.getCurrency());
+        if (itemId == null || itemId.isBlank() || itemId.length() > 120) {
+            throw new IllegalArgumentException("itemId is required");
+        }
+        ProviderItem outbound = provider.findItem(itemId.trim())
+            .orElseThrow(() -> new SearchItemNotFoundException(
+                "This search result isn't available anymore. Search again."));
+        if (outbound.type() != TripItemType.FLIGHT) {
+            throw new IllegalArgumentException("Only flights have return flights");
+        }
+        if (!outbound.destinationKey().equals(provider.destinationKey(trip.getDestination()))) {
+            throw new SearchItemMismatchException("This flight is from a search for a different trip. Search again.");
+        }
+
+        List<ProviderItem> found = provider.flightReturns(outbound);
+        boolean needsRates = found.stream().anyMatch(item -> item.priceCurrency() != currency);
+        ExchangeRates rates = needsRates ? currencyService.currentRates() : null;
+        Set<String> added = new HashSet<>(activityRepository.findSourceItemIds(tripId, provider.name()));
+        List<Priced> priced = found.stream()
+            .map(item -> price(item, currency, rates, added.contains(item.itemId())))
+            .toList();
+        RateInfo rateInfo = priced.stream().map(Priced::rate).filter(r -> r != null).findFirst().orElse(null);
+        return new SearchResponse(TripItemType.FLIGHT.name(), tripId, trip.getDestination(), currency.name(),
+            trip.getNumberOfTravelers(), provider.name(), provider.live(), provider.notice(),
+            rateInfo, priced.stream().map(Priced::result).toList());
     }
 
     // Every booking site's price for one hotel from a search (any trip member).

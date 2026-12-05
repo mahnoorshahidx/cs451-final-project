@@ -83,6 +83,11 @@ public class TripItemService {
                 "This search result isn't available anymore. Search again."));
         checkMatchesTrip(item, trip);
 
+        // "Replace": take the other planned items of this kind off the trip first
+        List<String> replaced = Boolean.TRUE.equals(request.replaceExisting())
+            ? removePlanned(tripId, item.type())
+            : List.of();
+
         if (activityRepository.existsByTripIdAndSourceProviderAndSourceItemId(tripId, provider.name(), itemId)) {
             throw new DuplicateTripItemException("This item is already in your itinerary.");
         }
@@ -123,7 +128,8 @@ public class TripItemService {
             saved.stream().map(ItineraryActivityService::toResponse).toList(),
             priced.withAlreadyAdded(),
             budgetChange,
-            provider.notice());
+            provider.notice(),
+            replaced);
     }
 
     // ---------- Checks ----------
@@ -236,6 +242,38 @@ public class TripItemService {
     private static String linkNote(ProviderItem item) {
         String url = item.details() == null ? null : item.details().get("url");
         return url == null || url.isBlank() ? "" : "\n" + url;
+    }
+
+    // Removes every planned (not booked) search item of one kind from the trip, all its entries
+    // (a flight's outbound and return), and takes back what each put in the budget.
+    // Returns the removed items' names. Items marked as booked are kept: they were really paid for.
+    private List<String> removePlanned(Long tripId, TripItemType type) {
+        java.util.Map<String, List<ItineraryActivity>> byItem = new java.util.LinkedHashMap<>();
+        for (ItineraryActivity a : activityRepository.findByTripIdOrderByActivityDateAscStartTimeAsc(tripId)) {
+            if (type.name().equals(a.getSourceType())) {
+                String key = a.getSourceProvider() + "|" + (a.getSourceItemId() != null ? a.getSourceItemId() : a.getId());
+                byItem.computeIfAbsent(key, k -> new ArrayList<>()).add(a);
+            }
+        }
+
+        List<String> removed = new ArrayList<>();
+        for (List<ItineraryActivity> entries : byItem.values()) {
+            if (entries.stream().anyMatch(a -> a.getBookedExpenseId() != null)) {
+                continue;
+            }
+            for (ItineraryActivity a : entries) {
+                if (a.getBudgetAmountAdded() != null) {
+                    budgetService.takeBackFromCategory(tripId, type.getBudgetCategory(), a.getBudgetAmountAdded(),
+                        a.getBudgetAmountCurrency());
+                }
+            }
+            removed.add(entries.get(0).getTitle());
+            activityRepository.deleteAll(entries);
+        }
+        if (!removed.isEmpty()) {
+            activityRepository.flush();
+        }
+        return removed;
     }
 
     private static String stops(ProviderItem item) {

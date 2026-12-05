@@ -95,6 +95,50 @@ class TripItemServiceTest {
         assertEquals(1, s.budgetSaves);
     }
 
+    // Replace: the activity list and deletes act on the saved list
+    private void trackDeletes() {
+        when(s.activityRepository.findByTripIdOrderByActivityDateAscStartTimeAsc(any()))
+            .thenAnswer(call -> new java.util.ArrayList<>(s.savedActivities));
+        org.mockito.Mockito.doAnswer(call -> {
+            Iterable<?> gone = call.getArgument(0);
+            gone.forEach(s.savedActivities::remove);
+            return null;
+        }).when(s.activityRepository).deleteAll(any());
+    }
+
+    @Test
+    void replaceRemovesThePlannedFlightAndTakesItsCostBackOutOfTheBudget() {
+        trackDeletes();
+        ProviderItem first = s.search(TripItemType.FLIGHT).get(0);
+        ProviderItem second = s.search(TripItemType.FLIGHT).get(1);
+        s.itemService.addItem(TRIP_ID, request(first.itemId(), true), OWNER_ID);
+
+        AddTripItemResponse r = s.itemService.addItem(TRIP_ID,
+            new AddTripItemRequest(second.itemId(), true, null, null, true), OWNER_ID);
+
+        // Only the new flight's two entries are left
+        assertEquals(2, s.savedActivities.size());
+        assertTrue(s.savedActivities.stream().allMatch(a -> second.itemId().equals(a.getSourceItemId())));
+        assertEquals(1, r.replaced().size());
+        assertTrue(r.replaced().get(0).startsWith("Flight ORD"));
+        // The first flight's cost was taken back, so Flights is just the new one
+        assertMoney(second.unitPrice().multiply(BigDecimal.valueOf(3)).toPlainString(),
+            s.budget.getAllocations().get("Flights"));
+    }
+
+    @Test
+    void replaceKeepsAFlightThatWasMarkedAsBooked() {
+        trackDeletes();
+        s.itemService.addItem(TRIP_ID, request(s.flightId(0), false), OWNER_ID);
+        s.savedActivities.get(0).setBookedExpenseId(77L);
+
+        AddTripItemResponse r = s.itemService.addItem(TRIP_ID,
+            new AddTripItemRequest(s.flightId(1), false, null, null, true), OWNER_ID);
+
+        assertEquals(4, s.savedActivities.size());
+        assertTrue(r.replaced().isEmpty());
+    }
+
     @Test
     void addsRestaurantsAndActivitiesWithTheirTimes() {
         ProviderItem dinner = s.search(TripItemType.RESTAURANT).get(1);

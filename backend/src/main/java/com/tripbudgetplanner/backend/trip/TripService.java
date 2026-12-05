@@ -105,6 +105,15 @@ public class TripService {
     // UC5 draft itinerary options; set by Spring (tests that build TripService by hand leave it null)
     private ItineraryOptionRepository itineraryOptionRepository;
 
+    // Personal savings jar targets (shared trips). Set by Spring; null in hand-built tests.
+    private com.tripbudgetplanner.backend.savings.SavingsMemberTargetRepository savingsMemberTargetRepository;
+
+    @Autowired(required = false)
+    public void setSavingsMemberTargetRepository(
+            com.tripbudgetplanner.backend.savings.SavingsMemberTargetRepository savingsMemberTargetRepository) {
+        this.savingsMemberTargetRepository = savingsMemberTargetRepository;
+    }
+
     @Autowired(required = false)
     public void setItineraryOptionRepository(ItineraryOptionRepository itineraryOptionRepository) {
         this.itineraryOptionRepository = itineraryOptionRepository;
@@ -285,6 +294,9 @@ public class TripService {
             savingsContributionRepository.deleteBySavingsGoalId(goal.getId());
             savingsGoalRepository.delete(goal);
         });
+        if (savingsMemberTargetRepository != null) {
+            savingsMemberTargetRepository.deleteByTripId(tripId);
+        }
 
         if (expenseRepository != null) {
             expenseRepository.deleteByTripId(tripId);

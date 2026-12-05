@@ -9,9 +9,17 @@ import com.tripbudgetplanner.backend.itinerary.dto.ItineraryActivityResponse;
 // activities: the new itinerary entries (two for a round-trip flight: outbound, then return).
 // item: the result as it was priced when added.
 // budgetChange: what was added to the budget, or null when updateBudget was false.
+// replaced: names of the planned items removed by replaceExisting (empty otherwise).
 public record AddTripItemResponse(
     List<ItineraryActivityResponse> activities,
     SearchResult item,
     BudgetChange budgetChange,
-    String notice
-) {}
+    String notice,
+    List<String> replaced
+) {
+
+    public AddTripItemResponse(List<ItineraryActivityResponse> activities, SearchResult item,
+                               BudgetChange budgetChange, String notice) {
+        this(activities, item, budgetChange, notice, List.of());
+    }
+}

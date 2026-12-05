@@ -3463,3 +3463,7 @@
 }
 .itinerary-booking-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .itinerary-booking-form .itinerary-booking-error { color: var(--tb-danger); font-weight: 600; }
+
+/* Quick actions on each item: mark as booked, change time, remove */
+.itinerary-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.itinerary-remove-btn:hover:not(:disabled) { border-color: var(--tb-danger); color: var(--tb-danger); }

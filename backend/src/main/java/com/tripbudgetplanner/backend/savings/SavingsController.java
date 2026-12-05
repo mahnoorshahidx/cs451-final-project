@@ -48,6 +48,14 @@ public class SavingsController {
     // UC7: the contribution history, optionally filtered. All parameters are optional:
     //   ?from=2027-01-01&to=2027-03-31&bankAccountId=5
     // 400 for a bad date or from after to; 404 if bankAccountId isn't one of your own accounts.
+    // Your own jar on a shared trip: your target (null = an equal share) and monthly plan
+    @PutMapping("/api/trips/{tripId}/savings/my-jar")
+    public SavingsResponse saveMyJar(@PathVariable Long tripId,
+                                     @jakarta.validation.Valid @RequestBody com.tripbudgetplanner.backend.savings.dto.MyJarRequest request,
+                                     @AuthenticationPrincipal Long userId) {
+        return savingsService.saveMyJar(tripId, request, userId);
+    }
+
     @GetMapping("/api/trips/{tripId}/savings/contributions")
     public ContributionHistoryResponse contributionHistory(@PathVariable Long tripId,
                                                            @RequestParam(required = false) String from,

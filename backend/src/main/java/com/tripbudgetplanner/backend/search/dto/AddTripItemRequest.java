@@ -10,6 +10,8 @@ import jakarta.validation.constraints.Size;
 // updateBudget: also add the estimated total to the budget (default false).
 // startTime: optional new time, for restaurants and activities only.
 // notes: optional, added to the itinerary entry.
+// replaceExisting: remove the trip's other planned items of the same kind first (another flight
+//   when adding a flight), taking back what they put in the budget. Booked items are kept.
 public record AddTripItemRequest(
 
     @NotBlank(message = "itemId is required")
@@ -21,5 +23,13 @@ public record AddTripItemRequest(
     LocalTime startTime,
 
     @Size(max = 2000, message = "Notes can be at most 2000 characters")
-    String notes
-) {}
+    String notes,
+
+    Boolean replaceExisting
+) {
+
+    // The form before replaceExisting (adds alongside what's there)
+    public AddTripItemRequest(String itemId, Boolean updateBudget, LocalTime startTime, String notes) {
+        this(itemId, updateBudget, startTime, notes, null);
+    }
+}

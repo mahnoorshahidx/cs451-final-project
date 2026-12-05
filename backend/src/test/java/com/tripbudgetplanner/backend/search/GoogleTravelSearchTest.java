@@ -62,7 +62,7 @@ class GoogleTravelSearchTest {
               "arrival_airport": {"name": "Kansai", "id": "KIX", "time": "2026-12-10 11:55"},
               "airline": "EVA Air", "flight_number": "BR 178"}],
            "layovers": [{"duration": 175, "name": "Taiwan Taoyuan International Airport", "id": "TPE"}],
-           "total_duration": 1285, "price": 1629, "type": "Round trip", "departure_token": "x"}],
+           "total_duration": 1285, "price": 1629, "type": "Round trip", "departure_token": "tok-out"}],
          "other_flights": [
            {"flights": [
              {"departure_airport": {"id": "ORD", "time": "2026-12-08 12:05"},
@@ -115,6 +115,67 @@ class GoogleTravelSearchTest {
         ProviderItem ana = items.get(1);
         assertEquals("0", ana.details().get("stops"));
         assertEquals(LocalTime.of(22, 0), ana.endTime());   // same-day arrival keeps its time
+    }
+
+    @Test
+    void theSameFlightGetsTheSameIdInEverySearchSoItCantBeAddedTwice() {
+        List<ProviderItem> first = google.readFlights(json(FLIGHTS), flights(2), "kyoto_japan");
+        List<ProviderItem> again = google.readFlights(json(FLIGHTS), flights(2), "kyoto_japan");
+        SearchCriteria otherDates = new SearchCriteria(TripItemType.FLIGHT, "Kyoto, Japan", START, END.plusDays(1), 2,
+            "ORD", null, null, null, null).withDestinationAirports("KIX");
+        List<ProviderItem> later = google.readFlights(json(FLIGHTS), otherDates, "kyoto_japan");
+
+        assertEquals(first.get(0).itemId(), again.get(0).itemId());
+        assertTrue(first.get(0).itemId().startsWith("ai-flight-"));
+        assertTrue(!first.get(0).itemId().equals(first.get(1).itemId()));
+        assertTrue(!first.get(0).itemId().equals(later.get(0).itemId()));
+    }
+
+    @Test
+    void returnFlightsBecomeFullRoundTripsAtGooglesPriceForThePair() {
+        ProviderItem eva = google.readFlights(json(FLIGHTS), flights(2), "kyoto_japan").get(0);
+        assertEquals("tok-out", eva.details().get("departureToken"));
+        assertEquals("KIX", eva.details().get("searchTo"));
+
+        List<ProviderItem> returns = google.readReturns(json("""
+            {"search_metadata": {"google_flights_url": "https://www.google.com/travel/flights?tfs=pair"},
+             "best_flights": [{
+               "flights": [
+                 {"departure_airport": {"id": "KIX", "time": "2026-12-13 10:05"},
+                  "arrival_airport": {"id": "TPE", "time": "2026-12-13 12:10"}, "airline": "EVA Air",
+                  "flight_number": "BR 177"},
+                 {"departure_airport": {"id": "TPE", "time": "2026-12-13 16:30"},
+                  "arrival_airport": {"id": "ORD", "time": "2026-12-13 15:20"}, "airline": "EVA Air",
+                  "flight_number": "BR 56"}],
+               "layovers": [{"duration": 260, "name": "Taoyuan", "id": "TPE"}],
+               "total_duration": 1215, "price": 1702}],
+             "other_flights": [{
+               "flights": [{"departure_airport": {"id": "KIX", "time": "2026-12-13 17:00"},
+                            "arrival_airport": {"id": "ORD", "time": "2026-12-14 06:00"},
+                            "airline": "United", "flight_number": "UA 2"}],
+               "total_duration": 780, "price": 1650}]}
+            """), eva);
+
+        assertEquals(2, returns.size());
+        ProviderItem united = returns.get(0);            // cheapest first
+        assertEquals(new BigDecimal("1650"), united.unitPrice());
+        assertEquals("EVA Air + United", united.name());
+        assertEquals(LocalTime.of(17, 0), united.returnStartTime());
+        assertNull(united.returnEndTime());              // lands the next day
+        assertEquals("2026-12-14", united.details().get("returnArrivesDate"));
+
+        ProviderItem pair = returns.get(1);
+        assertEquals(eva.startTime(), pair.startTime());   // outbound kept
+        assertEquals("BR 55, BR 178", pair.details().get("outboundFlight"));
+        assertEquals("BR 177, BR 56", pair.details().get("returnFlight"));
+        assertEquals(LocalTime.of(10, 5), pair.returnStartTime());
+        assertEquals(LocalTime.of(15, 20), pair.returnEndTime());
+        assertEquals("1", pair.details().get("returnStops"));
+        assertEquals("true", pair.details().get("returnChosen"));
+        assertEquals("https://www.google.com/travel/flights?tfs=pair", pair.details().get("url"));
+        assertNull(pair.details().get("departureToken"));
+        assertEquals(2, pair.quantity());
+        assertTrue(!pair.itemId().equals(eva.itemId()));
     }
 
     @Test

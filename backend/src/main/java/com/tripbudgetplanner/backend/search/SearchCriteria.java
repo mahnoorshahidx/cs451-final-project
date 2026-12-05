@@ -20,7 +20,8 @@ public record SearchCriteria(
     String keyword,       // activities only
     BigDecimal minRating,
     List<String> exclude,  // names already shown, so "Show 5 new" gets different results (AI search)
-    String destinationAirports  // flights only, optional: "KIX" or "KIX,ITM" (Google Flights search)
+    String destinationAirports,  // flights only, optional: "KIX" or "KIX,ITM" (Google Flights search)
+    String area                  // restaurants and activities, optional: another city or area for that day
 ) {
 
     public SearchCriteria {
@@ -32,16 +33,22 @@ public record SearchCriteria(
                           int travelers, String origin, String cuisine, Integer priceLevel, String keyword,
                           BigDecimal minRating) {
         this(type, destination, startDate, endDate, travelers, origin, cuisine, priceLevel, keyword, minRating,
-            List.of(), null);
+            List.of(), null, null);
     }
 
     public SearchCriteria withExclude(List<String> names) {
         return new SearchCriteria(type, destination, startDate, endDate, travelers, origin, cuisine, priceLevel,
-            keyword, minRating, names, destinationAirports);
+            keyword, minRating, names, destinationAirports, area);
     }
 
     public SearchCriteria withDestinationAirports(String airports) {
         return new SearchCriteria(type, destination, startDate, endDate, travelers, origin, cuisine, priceLevel,
-            keyword, minRating, exclude, airports);
+            keyword, minRating, exclude, airports, area);
+    }
+
+    // Restaurants and activities in another city or area for the day (a day trip). null = the destination.
+    public SearchCriteria withArea(String place) {
+        return new SearchCriteria(type, destination, startDate, endDate, travelers, origin, cuisine, priceLevel,
+            keyword, minRating, exclude, destinationAirports, place);
     }
 }

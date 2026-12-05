@@ -183,17 +183,29 @@ public class ItineraryActivityService {
         ItineraryActivity activity = findActivity(
                 activityId, tripId);
 
-        BigDecimal takenBack = BigDecimal.ZERO;
-        if (adjustBudget && budgetService != null
-                && activity.getBudgetAmountAdded() != null && activity.getSourceType() != null) {
-            String category = budgetCategoryOf(activity.getSourceType());
-            if (category != null) {
-                takenBack = budgetService.takeBackFromCategory(tripId, category,
-                        activity.getBudgetAmountAdded(), activity.getBudgetAmountCurrency());
+        // A search item is removed whole: deleting a flight removes its outbound and return entries
+        List<ItineraryActivity> entries = List.of(activity);
+        if (activity.getSourceItemId() != null && activity.getSourceProvider() != null) {
+            List<ItineraryActivity> siblings = activityRepository.findByTripIdAndSourceProviderAndSourceItemId(
+                    tripId, activity.getSourceProvider(), activity.getSourceItemId());
+            if (siblings != null && !siblings.isEmpty()) {
+                entries = siblings;
             }
         }
 
-        activityRepository.delete(activity);
+        BigDecimal takenBack = BigDecimal.ZERO;
+        for (ItineraryActivity entry : entries) {
+            if (adjustBudget && budgetService != null
+                    && entry.getBudgetAmountAdded() != null && entry.getSourceType() != null) {
+                String category = budgetCategoryOf(entry.getSourceType());
+                if (category != null) {
+                    takenBack = takenBack.add(budgetService.takeBackFromCategory(tripId, category,
+                            entry.getBudgetAmountAdded(), entry.getBudgetAmountCurrency()));
+                }
+            }
+        }
+
+        activityRepository.deleteAll(entries);
         return takenBack;
     }
 

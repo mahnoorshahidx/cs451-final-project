@@ -34,6 +34,10 @@ public interface ItineraryActivityRepository
     // UC6: does any activity have a cost? (used by the trip currency protection)
     boolean existsByTripIdAndEstimatedCostIsNotNull(Long tripId);
 
+    // Every entry of one search item (a flight's outbound and return)
+    List<ItineraryActivity> findByTripIdAndSourceProviderAndSourceItemId(Long tripId, String sourceProvider,
+                                                                         String sourceItemId);
+
     // UC6: what earlier search items of one type put in the budget: the sum of their costs
     // (in the given currency) for items added with updateBudget=true
     @Query("select coalesce(sum(a.estimatedCost), 0) from ItineraryActivity a"

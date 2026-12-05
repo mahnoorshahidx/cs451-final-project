@@ -657,3 +657,27 @@
   font-size: 14px;
   opacity: 0.75;
 }
+/* Shared trips: your own jar and the trip jar (everyone together) */
+.sv-jar-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tb-text-muted);
+}
+.sv-tripjar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--tb-border);
+}
+.sv-tripjar p { margin: 0; font-size: 13px; color: var(--tb-text-muted); }
+.sv-tripjar strong { color: var(--tb-text); }
+.sv-tripjar-bar { display: block; height: 6px; border-radius: 999px; background: var(--tb-track); overflow: hidden; }
+.sv-tripjar-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tb-sage, #6E8B6A); }
+.sv-tripjar .sv-text-btn { align-self: flex-start; padding: 0; }
+.sv-form-hint { margin: 0; font-size: 14px; line-height: 1.5; color: var(--tb-text-muted); }
+.sv-form-hint strong { color: var(--tb-text); }

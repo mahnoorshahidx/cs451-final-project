@@ -10,6 +10,9 @@ import com.tripbudgetplanner.backend.currency.SupportedCurrency;
 import com.tripbudgetplanner.backend.savings.dto.BudgetOverviewItem;
 import com.tripbudgetplanner.backend.savings.dto.ContributionHistoryResponse;
 import com.tripbudgetplanner.backend.savings.dto.ContributionRequest;
+import com.tripbudgetplanner.backend.savings.dto.MyJarRequest;
+import com.tripbudgetplanner.backend.member.TripMember;
+import com.tripbudgetplanner.backend.member.TripMemberRepository;
 import com.tripbudgetplanner.backend.savings.dto.SavingsGoalRequest;
 import com.tripbudgetplanner.backend.savings.dto.SavingsResponse;
 import com.tripbudgetplanner.backend.trip.Trip;
@@ -78,6 +81,21 @@ public class SavingsService {
         this.clock = clock;
     }
 
+    // Personal jars on shared trips. Set by Spring; null in hand-built tests (then every trip
+    // counts as having one saver, and works exactly as before).
+    private TripMemberRepository memberRepository;
+    private SavingsMemberTargetRepository memberTargetRepository;
+
+    @Autowired(required = false)
+    public void setMemberRepository(TripMemberRepository memberRepository) {
+        this.memberRepository = memberRepository;
+    }
+
+    @Autowired(required = false)
+    public void setMemberTargetRepository(SavingsMemberTargetRepository memberTargetRepository) {
+        this.memberTargetRepository = memberTargetRepository;
+    }
+
     // ---------- Goal ----------
 
     // Empty if the trip has no goal yet. Any trip member can view it; 404 without access.
@@ -111,6 +129,125 @@ public class SavingsService {
         goal.setPlannedMonthlyContribution(request.plannedMonthlyContribution());
 
         return toResponse(goalRepository.save(goal), access, userId);
+    }
+
+    // ---------- Your own jar (shared trips) ----------
+
+    // Sets your own jar target, or goes back to an equal share when targetAmount is null.
+    // Owner or editor (they're the ones who can add money). The trip budget doesn't change.
+    @Transactional
+    public SavingsResponse saveMyJar(Long tripId, MyJarRequest request, Long userId) {
+        TripAccess access = tripAccess.requireRole(tripId, userId, TripRole.EDITOR);
+        SavingsGoal goal = goalRepository.findByTripId(tripId)
+            .orElseThrow(() -> new IllegalArgumentException("Set a savings goal for this trip first"));
+        if (memberTargetRepository == null) {
+            throw new IllegalStateException("Personal jars are not available");
+        }
+
+        Optional<SavingsMemberTarget> existing = memberTargetRepository.findByTripIdAndUserId(tripId, userId);
+        if (request.targetAmount() == null && request.plannedMonthlyContribution() == null) {
+            existing.ifPresent(memberTargetRepository::delete);
+        } else {
+            SavingsMemberTarget target = existing.orElseGet(() -> new SavingsMemberTarget(tripId, userId));
+            target.setTargetAmount(request.targetAmount() != null
+                ? request.targetAmount()
+                : share(goal, peopleSaving(access.trip()), access.trip()));
+            target.setPlannedMonthlyContribution(request.plannedMonthlyContribution());
+            memberTargetRepository.save(target);
+        }
+        return toResponse(goal, access, userId);
+    }
+
+    // The owner and the editors: everyone who can add money to this trip
+    private List<Long> peopleSaving(Trip trip) {
+        List<Long> people = new java.util.ArrayList<>();
+        if (trip == null || trip.getUser() == null) {
+            return people;
+        }
+        people.add(trip.getUser().getId());
+        if (memberRepository != null) {
+            for (TripMember m : memberRepository.findByTripIdOrderByJoinedAtAsc(trip.getId())) {
+                if (m.getRole() == TripRole.EDITOR && m.getUser() != null) {
+                    people.add(m.getUser().getId());
+                }
+            }
+        }
+        return people;
+    }
+
+    // An equal share of the trip goal, in the trip currency's precision
+    private static BigDecimal share(SavingsGoal goal, List<Long> people, Trip trip) {
+        return goal.getTargetAmount().divide(BigDecimal.valueOf(Math.max(1, people.size())),
+            currencyDecimals(trip), RoundingMode.HALF_UP);
+    }
+
+    // On a shared trip each person only sees their own contributions (legacy ones count as the owner's)
+    private static boolean isShared(List<Long> people) {
+        return people.size() > 1;
+    }
+
+    private static List<SavingsContribution> ownOnly(List<SavingsContribution> all, Trip trip, Long userId) {
+        return all.stream().filter(c -> userId.equals(creatorOf(c, trip))).toList();
+    }
+
+    private record Jars(SavingsResponse.MyJar mine, SavingsResponse.TripJar trip) {}
+
+    private Jars jars(SavingsGoal goal, Progress p, List<SavingsContribution> all, TripAccess access, Long userId) {
+        Trip trip = access.trip();
+        List<Long> people = peopleSaving(trip);
+        BigDecimal share = share(goal, people, trip);
+
+        Map<Long, SavingsMemberTarget> custom = memberTargetRepository == null
+            ? Map.of()
+            : memberTargetRepository.findByTripId(goal.getTripId()).stream()
+                .filter(t -> people.contains(t.getUserId()))
+                .collect(Collectors.toMap(SavingsMemberTarget::getUserId, Function.identity(), (a, b) -> a));
+
+        // Trip jar: the trip goal plus what people added to (or took off) their own share
+        BigDecimal tripTarget = goal.getTargetAmount();
+        for (SavingsMemberTarget t : custom.values()) {
+            tripTarget = tripTarget.add(t.getTargetAmount().subtract(share));
+        }
+        tripTarget = tripTarget.max(BigDecimal.ZERO);
+        BigDecimal tripRemaining = tripTarget.subtract(p.saved()).max(BigDecimal.ZERO);
+        SavingsResponse.TripJar tripJar = new SavingsResponse.TripJar(tripTarget, p.saved(), tripRemaining,
+            percent(p.saved(), tripTarget), people.size(), isShared(people));
+
+        // Your jar: only for people who can save (not viewers)
+        if (!people.contains(userId)) {
+            return new Jars(null, tripJar);
+        }
+        SavingsMemberTarget mine = custom.get(userId);
+        BigDecimal target = mine != null ? mine.getTargetAmount() : share;
+        BigDecimal saved = ownOnly(all, trip, userId).stream()
+            .map(SavingsContribution::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (userId.equals(trip.getUser().getId())) {
+            saved = saved.add(goal.getInitialSavedAmount());
+        }
+        BigDecimal remaining = target.subtract(saved).max(BigDecimal.ZERO);
+        BigDecimal planned = mine != null ? mine.getPlannedMonthlyContribution() : null;
+        BigDecimal requiredMonthly = remaining.divide(BigDecimal.valueOf(monthsLeft(goal)), 2, RoundingMode.CEILING);
+        String status = remaining.signum() == 0 ? "FUNDED"
+            : ChronoUnit.DAYS.between(today(), goal.getTargetDate()) < 0 ? "PAST_DUE"
+            : planned == null || planned.signum() == 0 ? "NO_PLAN"
+            : planned.compareTo(requiredMonthly) >= 0 ? "ON_TRACK"
+            : "BEHIND";
+        return new Jars(new SavingsResponse.MyJar(target, share, mine != null, saved, remaining,
+            percent(saved, target), planned, requiredMonthly, status), tripJar);
+    }
+
+    private static int percent(BigDecimal saved, BigDecimal target) {
+        if (target.signum() == 0) {
+            return 100;
+        }
+        return saved.multiply(BigDecimal.valueOf(100)).divide(target, 0, RoundingMode.DOWN)
+            .min(BigDecimal.valueOf(100)).intValue();
+    }
+
+    private long monthsLeft(SavingsGoal goal) {
+        long daysLeft = ChronoUnit.DAYS.between(today(), goal.getTargetDate());
+        return Math.max(1, (long) Math.ceil(daysLeft / 30.44));
     }
 
     // ---------- Contributions ----------
@@ -202,8 +339,11 @@ public class SavingsService {
             .findBySavingsGoalIdOrderByTransactionDateDescIdDesc(goal.getId());
         SavingsProjection.Result projection = projection(goal, p, all, access.trip());
 
-        // Then the filtered list (same order: newest first)
-        List<SavingsContribution> matching = all.stream()
+        // Then the filtered list (same order: newest first). On a shared trip, only your own.
+        List<SavingsContribution> visible = isShared(peopleSaving(access.trip()))
+            ? ownOnly(all, access.trip(), userId)
+            : all;
+        List<SavingsContribution> matching = visible.stream()
             .filter(c -> fromDate == null || !c.getTransactionDate().isBefore(fromDate))
             .filter(c -> toDate == null || !c.getTransactionDate().isAfter(toDate))
             .filter(c -> accountId == null || accountId.equals(c.getBankAccountId()))
@@ -213,7 +353,7 @@ public class SavingsService {
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         String message = null;
-        if (all.isEmpty()) {
+        if (visible.isEmpty()) {
             message = "No contributions yet";
         } else if (matching.isEmpty()) {
             message = "No contributions match these filters";
@@ -347,6 +487,8 @@ public class SavingsService {
         List<SavingsContribution> all = contributionRepository
             .findBySavingsGoalIdOrderByTransactionDateDescIdDesc(goal.getId());
         SavingsProjection.Result projection = projection(goal, p, all, access.trip());
+        Jars jars = jars(goal, p, all, access, userId);
+        List<SavingsContribution> visible = jars.trip().shared() ? ownOnly(all, access.trip(), userId) : all;
 
         return new SavingsResponse(
             goal.getTripId(),
@@ -361,10 +503,12 @@ public class SavingsService {
             p.requiredMonthly(),
             p.requiredWeekly(),
             p.status(),
-            toContributions(all, access, userId),
+            toContributions(visible, access, userId),
             projection.projectedCompletionDate(),
             projection.monthlyRate(),
-            projection.status());
+            projection.status(),
+            jars.mine(),
+            jars.trip());
     }
 
     // Each contribution as this user may see it (bank account only if it is theirs)

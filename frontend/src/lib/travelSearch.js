@@ -80,7 +80,7 @@ export function flightCompareLinks({ from, to, depart, ret, adults = 1 }) {
     },
     {
       label: "Trip.com",
-      href: `https://us.trip.com/flights/showfarefirst?dcity=${a.toLowerCase()}&acity=${b.toLowerCase()}&ddate=${depart}&rdate=${ret}&triptype=rt&class=y&quantity=${adults}`,
+      href: `https://us.trip.com/flights/showfarefirst?flighttype=D&dcity=${a}&acity=${b}&ddate=${depart}&rdate=${ret}&class=y&quantity=${adults}`,
     },
   ];
 }

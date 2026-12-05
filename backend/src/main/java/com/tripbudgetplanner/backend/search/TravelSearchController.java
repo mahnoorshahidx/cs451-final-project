@@ -53,7 +53,7 @@ public class TravelSearchController {
                                   @RequestParam(required = false) List<String> exclude,
                                   @AuthenticationPrincipal Long userId) {
         return searchService.search(tripId, TripItemType.FLIGHT, new SearchParams(origin, departDate, returnDate,
-            null, null, null, null, null, null, null, maxPrice, sort, limit, exclude, to), userId);
+            null, null, null, null, null, null, null, maxPrice, sort, limit, exclude, to, null), userId);
     }
 
     @GetMapping("/api/trips/{tripId}/search/hotels")
@@ -67,7 +67,7 @@ public class TravelSearchController {
                                  @RequestParam(required = false) List<String> exclude,
                                  @AuthenticationPrincipal Long userId) {
         return searchService.search(tripId, TripItemType.HOTEL, new SearchParams(null, null, null,
-            checkIn, checkOut, null, null, null, null, minRating, maxPrice, sort, limit, exclude, null), userId);
+            checkIn, checkOut, null, null, null, null, minRating, maxPrice, sort, limit, exclude, null, null), userId);
     }
 
     @GetMapping("/api/trips/{tripId}/search/restaurants")
@@ -80,9 +80,10 @@ public class TravelSearchController {
                                       @RequestParam(required = false) String sort,
                                       @RequestParam(required = false) String limit,
                                       @RequestParam(required = false) List<String> exclude,
+                                      @RequestParam(required = false) String near,
                                       @AuthenticationPrincipal Long userId) {
         return searchService.search(tripId, TripItemType.RESTAURANT, new SearchParams(null, null, null,
-            null, null, date, cuisine, priceLevel, null, minRating, maxPrice, sort, limit, exclude, null), userId);
+            null, null, date, cuisine, priceLevel, null, minRating, maxPrice, sort, limit, exclude, null, near), userId);
     }
 
     @GetMapping("/api/trips/{tripId}/search/activities")
@@ -94,9 +95,18 @@ public class TravelSearchController {
                                      @RequestParam(required = false) String sort,
                                      @RequestParam(required = false) String limit,
                                      @RequestParam(required = false) List<String> exclude,
+                                      @RequestParam(required = false) String near,
                                      @AuthenticationPrincipal Long userId) {
         return searchService.search(tripId, TripItemType.ACTIVITY, new SearchParams(null, null, null,
-            null, null, date, null, null, keyword, minRating, maxPrice, sort, limit, exclude, null), userId);
+            null, null, date, null, null, keyword, minRating, maxPrice, sort, limit, exclude, null, near), userId);
+    }
+
+    // Any member: the return flights for one outbound flight result (one more Google search)
+    @GetMapping("/api/trips/{tripId}/search/flights/returns")
+    public SearchResponse flightReturns(@PathVariable Long tripId,
+                                        @RequestParam(required = false) String itemId,
+                                        @AuthenticationPrincipal Long userId) {
+        return searchService.flightReturns(tripId, itemId, userId);
     }
 
     // Any member: every booking site's price for one hotel result (one more Google search)

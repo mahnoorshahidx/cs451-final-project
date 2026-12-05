@@ -30,6 +30,11 @@ public interface TravelSearchProvider {
         throw new IllegalArgumentException("Comparing prices isn't available with demo data");
     }
 
+    // The return flights for one outbound flight result, each as a full round trip. Live providers only.
+    default List<ProviderItem> flightReturns(ProviderItem outbound) {
+        throw new IllegalArgumentException("Choosing a return flight isn't available with demo data");
+    }
+
     // A line to show with the results (null for none). Demo data says so by default.
     default String notice() {
         return live() ? null : TravelSearchService.DEMO_NOTICE;

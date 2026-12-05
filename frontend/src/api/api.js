@@ -356,3 +356,12 @@ export const getHotelPrices = (tripId, itemId) =>
 // body: { amount, expenseDate?: "YYYY-MM-DD", description?, category? }. Returns { activity, expense }
 export const markActivityBooked = (tripId, activityId, body) =>
   apiFetch(`/api/trips/${tripId}/activities/${activityId}/booking`, { method: "POST", body });
+
+// The return flights for one outbound Google Flights result, each priced as a full round trip.
+// Uses one SerpApi search. Returns the same shape as searchTravel.
+export const getReturnFlights = (tripId, itemId) =>
+  apiFetch(`/api/trips/${tripId}/search/flights/returns?${new URLSearchParams({ itemId })}`);
+
+// Your own jar on a shared trip: { targetAmount (null = equal share), plannedMonthlyContribution }
+export const saveMyJar = (tripId, jar) =>
+  apiFetch(`/api/trips/${tripId}/savings/my-jar`, { method: "PUT", body: jar });

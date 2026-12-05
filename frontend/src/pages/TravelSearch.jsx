@@ -5,7 +5,10 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import Sidebar from "../components/Sidebar";
-import { addSearchItem, getHotelPrices, getSearchProvider, listTrips, searchTravel } from "../api/api";
+import {
+  addSearchItem, getHotelPrices, getReturnFlights, getSearchProvider, listItineraryActivities, listTrips, searchTravel,
+} from "../api/api";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { canEditTrip } from "../lib/tripPermissions";
 import { todayIso } from "../lib/formatDate";
 import { daysBetween, shortDate } from "../lib/tripMoney";
@@ -29,6 +32,22 @@ const SEARCH_TYPES = [
 ];
 
 const ORIGIN_KEY = "tripbudget.search.origin";
+
+// Kinds of things to do for the "What" list
+const ACTIVITY_KINDS = [
+  "Museums & galleries",
+  "Landmarks & sightseeing",
+  "Guided tours",
+  "Outdoors & nature",
+  "Food & drink experiences",
+  "Shows & performances",
+  "Nightlife",
+  "Shopping & markets",
+  "Classes & workshops",
+  "Spa & wellness",
+  "Family-friendly",
+  "Day trips",
+];
 const PAGE = 5;
 
 function rememberedOrigin() {
@@ -77,9 +96,9 @@ function emptyFilters(type, date, destination) {
     case "hotels":
       return { checkIn: date || "", checkOut: "", minRating: "", maxPrice: "", sort: "" };
     case "restaurants":
-      return { date: date || "", cuisine: "", priceLevel: "", minRating: "", maxPrice: "", sort: "" };
+      return { date: date || "", near: "", cuisine: "", priceLevel: "", minRating: "", maxPrice: "", sort: "" };
     default:
-      return { date: date || "", keyword: "", minRating: "", maxPrice: "", sort: "" };
+      return { date: date || "", near: "", kind: "", keyword: "", minRating: "", maxPrice: "", sort: "" };
   }
 }
 
@@ -105,6 +124,11 @@ function filterProblem(type, f) {
 
 function requestFilters(type, f) {
   const clean = { ...f, limit: 20 };
+  // Things to do: the kind from the list plus any extra words, sent together as the keyword
+  if (type === "activities") {
+    clean.keyword = [f.kind, f.keyword.trim()].filter(Boolean).join(" ").slice(0, 50);
+    delete clean.kind;
+  }
   if (type === "flights") {
     clean.origin = f.origin.trim().toUpperCase();
     clean.to = f.to.replace(/\s+/g, "").toUpperCase();
@@ -130,6 +154,11 @@ function ResultFacts({ result }) {
       Number.isFinite(stops) && (stops === 0 ? "Nonstop" : `${stops} ${stops === 1 ? "stop" : "stops"}`),
       d.durationText ? `${d.durationText} there` : d.durationHours && `${d.durationHours}h each way`,
       d.cabin || (d.priceSource === "google_flights" && "Economy"),
+      d.returnChosen === "true" && d.returnFlight && `Return ${d.returnFlight}`,
+      d.returnChosen === "true" &&
+        Number.isFinite(Number(d.returnStops)) &&
+        (Number(d.returnStops) === 0 ? "Nonstop back" : `${d.returnStops} ${Number(d.returnStops) === 1 ? "stop" : "stops"} back`),
+      d.returnDurationText && `${d.returnDurationText} back`,
     );
   } else if (result.type === "HOTEL") {
     facts.push(
@@ -151,7 +180,8 @@ function ResultFacts({ result }) {
           <li key={fact}>{fact}</li>
         ))}
       </ul>
-      {d.layovers && <p className="ts-subline">Layover: {d.layovers}</p>}
+      {d.layovers && <p className="ts-subline">Layover{d.returnLayovers ? " out" : ""}: {d.layovers}</p>}
+      {d.returnLayovers && <p className="ts-subline">Layover back: {d.returnLayovers}</p>}
       {d.siteRates && <p className="ts-subline">Per night on other sites: {d.siteRates}</p>}
     </>
   );
@@ -176,8 +206,14 @@ function ResultWhen({ result }) {
           <span>
             <strong>Back</strong> {shortDate(result.endDate)}
             {result.returnStartTime
-              ? ` · ${clock(result.returnStartTime)} → ${result.returnEndTime ? clock(result.returnEndTime) : "next day"}`
-              : result.details?.priceSource === "google_flights" && " · choose your return flight on Google Flights"}
+              ? ` · ${clock(result.returnStartTime)} → ${
+                  result.returnEndTime
+                    ? clock(result.returnEndTime)
+                    : result.details?.returnArrivesDate
+                      ? `arrives ${shortDate(result.details.returnArrivesDate)}`
+                      : "next day"
+                }`
+              : result.details?.priceSource === "google_flights" && " · return not chosen yet"}
           </span>
         )}
       </div>
@@ -312,7 +348,89 @@ function HotelSitePrices({ tripId, result }) {
   );
 }
 
+// Google's return flights for one outbound flight. Each row is the full round trip at Google's
+// exact price for that pair; adding one puts both flights on the itinerary.
+function ReturnFlights({ tripId, outbound, canEdit, onAdd }) {
+  const [state, setState] = useState({ loading: true, data: null, error: "" });
+  const [addedId, setAddedId] = useState("");
+  const [addingId, setAddingId] = useState("");
+  const [rowError, setRowError] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    getReturnFlights(tripId, outbound.itemId)
+      .then((data) => !cancelled && setState({ loading: false, data, error: "" }))
+      .catch((err) => !cancelled && setState({ loading: false, data: null, error: err.message || "Couldn't load return flights." }));
+    return () => {
+      cancelled = true;
+    };
+  }, [tripId, outbound.itemId]);
+
+  async function add(r) {
+    setAddingId(r.itemId);
+    setRowError((e) => ({ ...e, [r.itemId]: "" }));
+    const problem = await onAdd(r, true);
+    setAddingId("");
+    if (problem) setRowError((e) => ({ ...e, [r.itemId]: problem }));
+    else setAddedId(r.itemId);
+  }
+
+  if (state.loading) return <p className="ts-subline" role="status">Getting return flights from Google...</p>;
+  if (state.error) return <p className="ts-card-error" role="alert">{state.error}</p>;
+  const returns = state.data?.results || [];
+  if (!returns.length) return <p className="ts-subline">Google has no return flights for this outbound on {shortDate(outbound.endDate)}.</p>;
+
+  return (
+    <div className="ts-sites ts-returns">
+      <p className="ts-sites-head">
+        Return flights on {shortDate(outbound.endDate)}. Prices are Google's round-trip fare per person with this outbound
+        (taxes included).
+      </p>
+      <ul>
+        {returns.slice(0, 8).map((r) => {
+          const d = r.details || {};
+          const stops = Number(d.returnStops);
+          const done = addedId === r.itemId || r.alreadyAdded;
+          return (
+            <li key={r.itemId}>
+              <span className="ts-site-name">
+                {clock(r.returnStartTime)} → {r.returnEndTime ? clock(r.returnEndTime) : d.returnArrivesDate ? `arrives ${shortDate(d.returnArrivesDate)}` : "next day"}
+                <em>{d.returnFlight}</em>
+              </span>
+              <span className="ts-site-notes">
+                {[stops === 0 ? "Nonstop" : `${stops} ${stops === 1 ? "stop" : "stops"}`, d.returnDurationText]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <span className="ts-site-price tb-num">
+                {price(r.unitPrice, r.currency)}
+                <small>/person</small>
+              </span>
+              <span className="ts-site-total tb-num">{price(r.estimatedTotal, r.currency)} total</span>
+              {done ? (
+                <span className="ts-added">
+                  <Check size={14} aria-hidden="true" /> Added
+                </span>
+              ) : canEdit ? (
+                <button type="button" className="ts-return-add" disabled={addingId === r.itemId} onClick={() => add(r)}>
+                  {addingId === r.itemId ? "Adding..." : "Add"}
+                </button>
+              ) : (
+                <span />
+              )}
+              {rowError[r.itemId] && <p role="alert" className="ts-card-error ts-row-error">{rowError[r.itemId]}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ResultCard({ result, tripId, canEdit, travelers, adding, onAdd }) {
+  const [showReturns, setShowReturns] = useState(false);
+  // Google flights can pick their exact return flight before adding
+  const canPickReturn = result.type === "FLIGHT" && Boolean(result.details?.departureToken);
   const [showSites, setShowSites] = useState(false);
   const [toBudget, setToBudget] = useState(true);
   // AI results (food, things to do) are estimates from the web; Google flight and hotel prices are exact
@@ -361,6 +479,9 @@ function ResultCard({ result, tripId, canEdit, travelers, adding, onAdd }) {
             {showSites && <HotelSitePrices tripId={tripId} result={result} />}
           </>
         )}
+        {canPickReturn && showReturns && (
+          <ReturnFlights tripId={tripId} outbound={result} canEdit={canEdit} onAdd={onAdd} />
+        )}
       </div>
 
       <div className="ts-result-side">
@@ -373,6 +494,7 @@ function ResultCard({ result, tripId, canEdit, travelers, adding, onAdd }) {
           ) : (
             <strong className="tb-num">
               {estimated && <span className="ts-approx" aria-label="about">≈ </span>}
+              {canPickReturn && <span className="ts-approx">From </span>}
               {price(result.unitPrice, result.currency)}
             </strong>
           )}
@@ -412,9 +534,21 @@ function ResultCard({ result, tripId, canEdit, travelers, adding, onAdd }) {
               <input type="checkbox" checked={toBudget} onChange={(e) => setToBudget(e.target.checked)} />
               Add to the {result.budgetCategory} budget
             </label>
-            <button type="button" className="tb-btn tb-btn-primary" disabled={adding} onClick={add}>
-              <Plus size={16} aria-hidden="true" /> {adding ? "Adding..." : "Add to itinerary"}
-            </button>
+            {canPickReturn ? (
+              <>
+                <button type="button" className="tb-btn tb-btn-primary" onClick={() => setShowReturns((v) => !v)}
+                  aria-expanded={showReturns}>
+                  <Plane size={16} aria-hidden="true" /> {showReturns ? "Hide return flights" : "Choose return flight"}
+                </button>
+                <button type="button" className="ts-sites-toggle" disabled={adding} onClick={add}>
+                  {adding ? "Adding..." : "or add without a return"}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="tb-btn tb-btn-primary" disabled={adding} onClick={add}>
+                <Plus size={16} aria-hidden="true" /> {adding ? "Adding..." : "Add to itinerary"}
+              </button>
+            )}
           </div>
         ) : null}
         {error && <p role="alert" className="ts-card-error">{error}</p>}
@@ -435,6 +569,23 @@ function TripDateInput({ label, value, onChange, trip }) {
         min={trip.startDate}
         max={trip.endDate}
         value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+// Another city or town for that day (a day trip); empty = the trip's destination
+function WhereInput({ trip, value, onChange }) {
+  return (
+    <label className="tb-field ts-field ts-field-where">
+      Where
+      <input
+        className="tb-input"
+        value={value}
+        maxLength={50}
+        placeholder={trip.destination.split(",")[0]}
+        title="Leave empty for the trip's destination, or type another city or area for that day"
         onChange={(e) => onChange(e.target.value)}
       />
     </label>
@@ -495,6 +646,7 @@ function Filters({ type, trip, filters, setField }) {
       {type === "restaurants" && (
         <>
           <TripDateInput label="Day" value={filters.date} onChange={(v) => setField("date", v)} trip={trip} />
+          <WhereInput trip={trip} value={filters.near} onChange={(v) => setField("near", v)} />
           <label className="tb-field ts-field">
             Cuisine
             <input
@@ -521,13 +673,23 @@ function Filters({ type, trip, filters, setField }) {
       {type === "activities" && (
         <>
           <TripDateInput label="Day" value={filters.date} onChange={(v) => setField("date", v)} trip={trip} />
+          <WhereInput trip={trip} value={filters.near} onChange={(v) => setField("near", v)} />
           <label className="tb-field ts-field">
-            Looking for
+            What
+            <select className="tb-input" value={filters.kind} onChange={(e) => setField("kind", e.target.value)}>
+              <option value="">Anything</option>
+              {ACTIVITY_KINDS.map((k) => (
+                <option key={k} value={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          <label className="tb-field ts-field">
+            Details
             <input
               className="tb-input"
               value={filters.keyword}
-              maxLength={50}
-              placeholder="Museum, food tour..."
+              maxLength={30}
+              placeholder="Optional, like temples"
               onChange={(e) => setField("keyword", e.target.value)}
             />
           </label>
@@ -546,7 +708,7 @@ function Filters({ type, trip, filters, setField }) {
           onChange={(e) => setField("maxPrice", e.target.value)}
         />
       </label>
-      <label className="tb-field ts-field">
+      <label className="tb-field ts-field ts-field-sort">
         Sort
         <select className="tb-input" value={filters.sort} onChange={(e) => setField("sort", e.target.value)}>
           <option value="">Best match</option>
@@ -574,6 +736,31 @@ function SearchPanel({ trip, type, initialDate, fromItinerary }) {
   // { request, data, error } for the last search that finished
   const [outcome, setOutcome] = useState({ request: null, data: null, error: "" });
   const [addingId, setAddingId] = useState("");
+  // Flights and stays already planned on the trip (not booked), to offer "Replace" when adding another
+  const itemType = type === "flights" ? "FLIGHT" : type === "hotels" ? "HOTEL" : null;
+  const [planned, setPlanned] = useState([]);
+  const [plannedVersion, setPlannedVersion] = useState(0);
+  // { result, updateBudget, resolve } while the replace question is open
+  const [askReplace, setAskReplace] = useState(null);
+
+  useEffect(() => {
+    if (!itemType || !canEdit) return undefined;
+    let cancelled = false;
+    listItineraryActivities(trip.id)
+      .then((list) => {
+        if (cancelled) return;
+        // One entry per item: the cost entry (a flight's outbound), not booked
+        setPlanned(
+          (Array.isArray(list) ? list : []).filter(
+            (a) => a.sourceType === itemType && a.estimatedCost != null && a.bookedExpenseId == null
+          )
+        );
+      })
+      .catch(() => {}); // without the list, adding just adds
+    return () => {
+      cancelled = true;
+    };
+  }, [trip.id, itemType, canEdit, plannedVersion]);
   const [added, setAdded] = useState(null);
 
   const loading = request !== null && outcome.request !== request;
@@ -618,17 +805,39 @@ function SearchPanel({ trip, type, initialDate, fromItinerary }) {
   }
 
   // Returns an error message for the card, or "" when it worked
-  async function addResult(result, updateBudget) {
+  // Returns an error message for the card, or "" when it worked (or was cancelled).
+  // With a flight or stay already planned, asks first whether to replace it or add another.
+  function addResult(result, updateBudget) {
+    if (itemType && planned.length > 0) {
+      return new Promise((resolve) => setAskReplace({ result, updateBudget, resolve }));
+    }
+    return doAdd(result, updateBudget, false);
+  }
+
+  async function answerReplace(choice) {
+    const pending = askReplace;
+    setAskReplace(null);
+    if (choice === "cancel") return pending.resolve("");
+    pending.resolve(await doAdd(pending.result, pending.updateBudget, choice === "replace"));
+  }
+
+  async function doAdd(result, updateBudget, replaceExisting) {
     setAddingId(result.itemId);
     try {
-      const response = await addSearchItem(trip.id, { itemId: result.itemId, updateBudget });
-      // Mark it added in the list, using the price that was actually saved
+      const response = await addSearchItem(trip.id, { itemId: result.itemId, updateBudget, replaceExisting });
+      // Mark it added in the list, using the price that was actually saved. After a replace,
+      // the removed ones show as not added again.
+      const replacedSome = (response?.replaced || []).length > 0;
       setOutcome((o) => ({
         ...o,
         data: o.data && {
           ...o.data,
           results: o.data.results.map((r) =>
-            r.itemId === result.itemId ? { ...r, ...(response?.item || {}), itemId: r.itemId, alreadyAdded: true } : r
+            r.itemId === result.itemId
+              ? { ...r, ...(response?.item || {}), itemId: r.itemId, alreadyAdded: true }
+              : replacedSome
+                ? { ...r, alreadyAdded: false }
+                : r
           ),
         },
       }));
@@ -636,7 +845,9 @@ function SearchPanel({ trip, type, initialDate, fromItinerary }) {
         result: response?.item || result,
         activities: response?.activities || [],
         budgetChange: response?.budgetChange || null,
+        replaced: response?.replaced || [],
       });
+      setPlannedVersion((v) => v + 1);
       return "";
     } catch (err) {
       if (err.status === 400) return `${err.message} Try searching again.`;
@@ -677,6 +888,7 @@ function SearchPanel({ trip, type, initialDate, fromItinerary }) {
               : Number(added.budgetChange.amountAdded) > 0
                 ? `, and your planned ${added.budgetChange.category} budget went up by ${price(added.budgetChange.amountAdded, added.budgetChange.currency)} to ${price(added.budgetChange.allocationAfter, added.budgetChange.currency)}.`
                 : `. Your planned ${added.budgetChange.category} budget (${price(added.budgetChange.allocationAfter, added.budgetChange.currency)}) already covers it.`}
+            {added.replaced?.length > 0 && ` It replaced ${added.replaced.join(" and ")}.`}
             {" "}When you book it, use Mark as booked on the itinerary to record what you paid.
           </p>
           <Link to={`/itineraries/${trip.id}`} className="ts-banner-link">
@@ -707,7 +919,7 @@ function SearchPanel({ trip, type, initialDate, fromItinerary }) {
         <div className="ts-loading" role="status">
           <span className="ts-spinner" aria-hidden="true" />
           <p>
-            Searching {typeInfo.label.toLowerCase()} in {trip.destination.split(",")[0]}...
+            Searching {typeInfo.label.toLowerCase()} in {request?.near?.trim() || trip.destination.split(",")[0]}...
             <small>
               {type === "flights" || type === "hotels"
                 ? "Getting live prices from Google. This takes a few seconds."
@@ -749,6 +961,37 @@ function SearchPanel({ trip, type, initialDate, fromItinerary }) {
         <button type="button" className="tb-btn tb-btn-outline ts-more" onClick={showNew}>
           <RefreshCw size={16} aria-hidden="true" /> Show 5 new options
         </button>
+      )}
+
+      {askReplace && (
+        <ConfirmDialog
+          title={itemType === "FLIGHT" ? "Replace your planned flight?" : "Replace your planned stay?"}
+          onCancel={() => answerReplace("cancel")}
+          actions={[
+            {
+              label: itemType === "FLIGHT" ? "Add another flight" : "Add another stay",
+              tone: "plain",
+              onClick: () => answerReplace("add"),
+            },
+            { label: "Replace", tone: "primary", onClick: () => answerReplace("replace") },
+          ]}
+        >
+          <p>
+            This trip already has {planned.length === 1 ? "a planned" : `${planned.length} planned`}{" "}
+            {itemType === "FLIGHT" ? (planned.length === 1 ? "flight" : "flights") : planned.length === 1 ? "stay" : "stays"}:
+          </p>
+          <ul className="ts-replace-list">
+            {planned.map((a) => (
+              <li key={a.id}>
+                {a.title} · {price(a.estimatedCost, a.costCurrency || trip.currency)}
+              </li>
+            ))}
+          </ul>
+          <p>
+            <strong>Replace</strong> removes {planned.length === 1 ? "it" : "them"} from the itinerary and takes{" "}
+            {planned.length === 1 ? "its" : "their"} cost back out of the budget. Anything you've marked as booked stays.
+          </p>
+        </ConfirmDialog>
       )}
     </div>
   );

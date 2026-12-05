@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BedDouble, Bus, CalendarDays, Car, CheckSquare, Landmark, MapPin, Pencil, Plane,
-  BadgeCheck, RefreshCw, Search, ShoppingBag, Sparkles, Square, Ticket, TrainFront, Trash2, Trees, UtensilsCrossed,
+  BadgeCheck, Clock, RefreshCw, Search, ShoppingBag, Sparkles, Square, Ticket, TrainFront, Trash2, Trees, UtensilsCrossed,
 } from "lucide-react";
 import {
   listItineraryActivities,
@@ -200,11 +200,68 @@ function BookingForm({ trip, activity, currency, onBooked, onCancel }) {
   );
 }
 
+// Change one item's start and end time without opening the whole day in edit mode
+function TimeForm({ trip, activity, onSaved, onCancel }) {
+  const [start, setStart] = useState(activity.startTime ? activity.startTime.slice(0, 5) : "");
+  const [end, setEnd] = useState(activity.endTime ? activity.endTime.slice(0, 5) : "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(e) {
+    e.preventDefault();
+    if (end && (!start || end <= start)) return setError("The end time must be after the start time.");
+    setSaving(true);
+    setError("");
+    try {
+      // Everything else stays as it is (leaving out the cost keeps it)
+      const updated = await updateItineraryActivity(trip.id, activity.id, {
+        activityDate: activity.activityDate,
+        title: activity.title,
+        startTime: start ? `${start}:00` : null,
+        endTime: end ? `${end}:00` : null,
+        category: activity.category,
+        location: activity.location || null,
+        notes: activity.notes || null,
+      });
+      onSaved(updated);
+    } catch (err) {
+      setError(err.message || "Couldn't change the time.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="itinerary-booking-form" onSubmit={save}>
+      <div className="itinerary-booking-fields">
+        <label>
+          Starts
+          <input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        <label>
+          Ends
+          <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+        </label>
+      </div>
+      {error && <p role="alert" className="itinerary-booking-error">{error}</p>}
+      <div className="itinerary-booking-actions">
+        <button type="button" className="itinerary-viewer-cancel" onClick={onCancel} disabled={saving}>Cancel</button>
+        <button type="submit" className="itinerary-viewer-save" disabled={saving}>
+          {saving ? "Saving..." : "Save time"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function ItineraryViewer({ trip, standalone = false, onGenerated, onDeleted }) {
   const canEdit = canEditTrip(trip);
   const [activities, setActivities] = useState([]);
   // The planned item whose "Mark as booked" form is open
   const [bookingId, setBookingId] = useState(null);
+  // The item whose time is being changed, and the one being removed (asks first)
+  const [timeId, setTimeId] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
   const [photo, clearPhoto] = useDestinationPhoto(trip?.destination);
   // Which load finished last ({ key, error }); "loading" while it doesn't match the current key
   const [loaded, setLoaded] = useState({ key: "", error: "" });
@@ -400,10 +457,18 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
       }
 
       for (const id of deletedIds) {
-        await deleteItineraryActivity(trip.id, id, {
-          adjustBudget: draftBudgetAdjustments[id] === true,
-        });
+        try {
+          await deleteItineraryActivity(trip.id, id, {
+            adjustBudget: draftBudgetAdjustments[id] === true,
+          });
+        } catch (err) {
+          // A flight's return is removed together with its outbound, so it may already be gone
+          if (err.status !== 404) throw err;
+        }
         setActivities((current) => current.filter((item) => item.id !== id));
+      }
+      if (deletedIds.length) {
+        listItineraryActivities(trip.id).then((data) => Array.isArray(data) && setActivities(data)).catch(() => {});
       }
 
       setEditDayKey(null);
@@ -512,6 +577,27 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
   }
 
   const editing = editDayKey !== null;
+  async function removeActivity(activity, adjustBudget) {
+    setRemoveBusy(true);
+    try {
+      await deleteItineraryActivity(trip.id, activity.id, { adjustBudget });
+      // A flight's return goes with it, so reload the list
+      const data = await listItineraryActivities(trip.id);
+      setActivities(Array.isArray(data) ? data : []);
+      setNotice(
+        adjustBudget
+          ? `Removed "${activity.title}" and took its amount back out of the budget.`
+          : `Removed "${activity.title}".`
+      );
+      setRemoving(null);
+    } catch (err) {
+      setNotice(`Couldn't remove it: ${err.message || "server error"}.`);
+      setRemoving(null);
+    } finally {
+      setRemoveBusy(false);
+    }
+  }
+
   const locked = editing || saving || busy;
   const selectedKeys = allKeys.filter((key) => selected.has(key));
   const tooMany = selectedKeys.length > MAX_REGENERATE_DAYS;
@@ -862,12 +948,34 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
                             <p className="itinerary-viewer-location"><MapPin size={14} aria-hidden="true" /> {activity.location}</p>
                           )}
                           {activity.notes && <p className="itinerary-viewer-notes">{activity.notes}</p>}
-                          {canEdit && activity.sourceType && activity.estimatedCost != null &&
-                            activity.bookedExpenseId == null && bookingId !== activity.id && (
-                            <button type="button" className="itinerary-viewer-edit itinerary-book-btn"
-                              onClick={() => setBookingId(activity.id)} disabled={locked}>
-                              <BadgeCheck size={15} aria-hidden="true" /> Mark as booked
-                            </button>
+                          {canEdit && !ended && bookingId !== activity.id && timeId !== activity.id && (
+                            <div className="itinerary-card-actions">
+                              {activity.sourceType && activity.estimatedCost != null && activity.bookedExpenseId == null && (
+                                <button type="button" className="itinerary-viewer-edit"
+                                  onClick={() => setBookingId(activity.id)} disabled={locked}>
+                                  <BadgeCheck size={15} aria-hidden="true" /> Mark as booked
+                                </button>
+                              )}
+                              <button type="button" className="itinerary-viewer-edit"
+                                onClick={() => setTimeId(activity.id)} disabled={locked}>
+                                <Clock size={15} aria-hidden="true" /> Change time
+                              </button>
+                              <button type="button" className="itinerary-viewer-edit itinerary-remove-btn"
+                                onClick={() => setRemoving(activity)} disabled={locked}>
+                                <Trash2 size={15} aria-hidden="true" /> Remove
+                              </button>
+                            </div>
+                          )}
+                          {timeId === activity.id && (
+                            <TimeForm
+                              trip={trip}
+                              activity={activity}
+                              onCancel={() => setTimeId(null)}
+                              onSaved={(updated) => {
+                                setActivities((current) => current.map((a) => (a.id === updated.id ? updated : a)));
+                                setTimeId(null);
+                              }}
+                            />
                           )}
                           {bookingId === activity.id && (
                             <BookingForm
@@ -891,6 +999,40 @@ export default function ItineraryViewer({ trip, standalone = false, onGenerated,
             );
           })}
         </div>
+      )}
+
+      {removing && (
+        <ConfirmDialog
+          title={`Remove "${removing.title}"?`}
+          onCancel={() => !removeBusy && setRemoving(null)}
+          busy={removeBusy}
+          actions={
+            Number(removing.budgetAmountAdded) > 0
+              ? [
+                  { label: "Remove, keep budget", tone: "plain", onClick: () => removeActivity(removing, false) },
+                  {
+                    label: `Remove and take back ${money(removing.budgetAmountAdded, removing.budgetAmountCurrency || tripCurrency)}`,
+                    tone: "danger",
+                    onClick: () => removeActivity(removing, true),
+                  },
+                ]
+              : [{ label: "Remove", tone: "danger", onClick: () => removeActivity(removing, false) }]
+          }
+        >
+          <p>
+            This takes it off the itinerary.
+            {removing.sourceType === "FLIGHT" && " Its outbound and return flights are both removed."}
+          </p>
+          {Number(removing.budgetAmountAdded) > 0 && (
+            <p>
+              When you added it, {money(removing.budgetAmountAdded, removing.budgetAmountCurrency || tripCurrency)} went into
+              your planned budget. You can take that back out now.
+            </p>
+          )}
+          {removing.bookedExpenseId != null && (
+            <p>It's marked as booked: the expense you recorded stays under Actual expenses.</p>
+          )}
+        </ConfirmDialog>
       )}
 
       {dialog?.type === "days" && (

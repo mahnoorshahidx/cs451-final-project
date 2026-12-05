@@ -272,3 +272,25 @@
   .ts-sites li { grid-template-columns: minmax(0, 1fr) auto; }
   .ts-site-total, .ts-site-notes { grid-column: 1 / -1; }
 }
+
+.ts-replace-list { margin: 0 0 12px; padding-left: 18px; font-size: 14px; color: var(--tb-text); }
+.ts-replace-list li { margin: 2px 0; }
+
+/* Return flights for one outbound */
+.ts-returns li { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 110px 110px 64px; }
+.ts-return-add {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-navy);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ts-return-add:disabled { opacity: 0.6; cursor: default; }
+.ts-row-error { grid-column: 1 / -1; margin: 0; }
+
+.ts-field-where { flex: 1 1 170px; }
+.ts-field-sort { flex: 0 1 150px; }
