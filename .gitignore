@@ -3,3 +3,13 @@
 
 .vscode/
 .history/
+
+# Local secrets: never commit these
+backend/secrets.properties
+secrets.properties
+.env
+.env.local
+
+# Local database backups
+backup.sql
+*.sql.bak
