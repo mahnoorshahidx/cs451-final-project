@@ -14,8 +14,13 @@ public interface SavingsContributionRepository extends JpaRepository<SavingsCont
 
     Optional<SavingsContribution> findByIdAndSavingsGoalId(Long id, Long savingsGoalId);
 
-    @Query("select coalesce(sum(c.amount), 0) from SavingsContribution c where c.savingsGoalId = :goalId")
+    // Removed contributions don't count
+    @Query("select coalesce(sum(c.amount), 0) from SavingsContribution c where c.savingsGoalId = :goalId and c.removedOn is null")
     BigDecimal sumByGoalId(@Param("goalId") Long goalId);
 
     void deleteBySavingsGoalId(Long savingsGoalId);
+
+    // Everything moved from one bank account into trip savings (removing a contribution puts it back)
+    @Query("select coalesce(sum(c.amount), 0) from SavingsContribution c where c.bankAccountId = :bankAccountId and c.removedOn is null")
+    BigDecimal sumByBankAccountId(@Param("bankAccountId") Long bankAccountId);
 }

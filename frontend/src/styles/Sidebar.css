@@ -138,6 +138,62 @@
   outline-offset: 2px;
 }
 
+/* ---------- New trip button ---------- */
+
+.sidebar-new-trip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 14px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--tb-marigold);
+  color: #1B2A45;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sidebar-new-trip:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 4px 14px rgba(232, 168, 56, 0.35);
+}
+
+.sidebar-new-trip.active {
+  box-shadow: 0 0 0 2px var(--tb-surface), 0 0 0 4px var(--tb-marigold);
+}
+
+.sidebar-new-trip:focus-visible {
+  outline: 3px solid var(--tb-blue);
+  outline-offset: 3px;
+}
+
+/* ---------- Groups ---------- */
+
+.sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-group + .sidebar-group {
+  margin-top: 14px;
+}
+
+.sidebar-group-label {
+  margin: 0 0 4px;
+  padding: 0 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--tb-text-muted);
+}
+
 /* ---------- Collapsed ---------- */
 
 .sidebar.collapsed .sidebar-header {
@@ -168,8 +224,31 @@
 }
 
 .sidebar.collapsed .sidebar-brand .tb-wide,
-.sidebar.collapsed .sidebar-link span {
+.sidebar.collapsed .sidebar-link span,
+.sidebar.collapsed .sidebar-new-trip span {
   display: none;
+}
+
+/* Collapsed: a round + button, and a thin line instead of each group name
+   (the name stays readable to screen readers) */
+.sidebar.collapsed .sidebar-new-trip {
+  width: 44px;
+  padding: 0;
+  align-self: center;
+}
+
+.sidebar.collapsed .sidebar-group-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.sidebar.collapsed .sidebar-group + .sidebar-group {
+  padding-top: 14px;
+  border-top: 1px solid var(--tb-border);
 }
 
 /* ---------- Mobile navigation ---------- */
@@ -244,8 +323,15 @@
   }
 
   .sidebar.collapsed .sidebar-brand .tb-wide,
-  .sidebar.collapsed .sidebar-link span {
+  .sidebar.collapsed .sidebar-link span,
+  .sidebar.collapsed .sidebar-new-trip span {
     display: inline;
+  }
+
+  .sidebar.collapsed .sidebar-new-trip {
+    width: auto;
+    padding: 0 14px;
+    align-self: stretch;
   }
 
   .sidebar .sidebar-link,
@@ -273,7 +359,8 @@
   .sidebar,
   .sidebar-link,
   .sidebar-toggle,
-  .sidebar-mobile-toggle {
+  .sidebar-mobile-toggle,
+  .sidebar-new-trip {
     transition: none;
   }
 }

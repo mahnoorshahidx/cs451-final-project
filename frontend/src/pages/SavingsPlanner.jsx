@@ -107,13 +107,15 @@ function GoalForm({ trip, savings, onCancel, onSave, busy, error }) {
   );
 }
 
-function LogForm({ accounts, onCancel, onSave, busy, error }) {
+function LogForm({ trip, accounts, onCancel, onSave, busy, error }) {
   const today = todayIso();
+  const groupTrip = Boolean(trip?.tripJar && trip?.myJar);
   const [form, setForm] = useState({
     amount: "",
     date: today,
     description: "",
     bankAccountId: "",
+    forGroup: false,
   });
   const [localError, setLocalError] = useState("");
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
@@ -122,17 +124,36 @@ function LogForm({ accounts, onCancel, onSave, busy, error }) {
     e.preventDefault();
     const amount = Number(form.amount);
     if (!(amount > 0)) return setLocalError("Enter an amount greater than 0.");
+    const fromBank = accounts.find((a) => String(a.id) === String(form.bankAccountId));
+    const available = fromBank ? bankFor(fromBank).balance : null;
+    if (available != null && amount > available) {
+      return setLocalError(`That account only has ${available.toLocaleString("en-US", { style: "currency", currency: "USD" })} left.`);
+    }
     setLocalError("");
     onSave({
       amount,
       date: form.date || null,
       description: form.description.trim() || null,
       bankAccountId: form.bankAccountId ? Number(form.bankAccountId) : null,
+      forGroup: groupTrip && form.forGroup,
     });
   }
 
   return (
     <form className="sv-form" onSubmit={submit} noValidate>
+      {groupTrip && (
+        <fieldset className="sv-whose">
+          <legend>Whose jar?</legend>
+          <label className={`sv-whose-option${!form.forGroup ? " is-on" : ""}`}>
+            <input type="radio" name="whose" checked={!form.forGroup} onChange={() => setForm((f) => ({ ...f, forGroup: false }))} />
+            <span><strong>My jar</strong> Your own share of the trip</span>
+          </label>
+          <label className={`sv-whose-option${form.forGroup ? " is-on" : ""}`}>
+            <input type="radio" name="whose" checked={form.forGroup} onChange={() => setForm((f) => ({ ...f, forGroup: true }))} />
+            <span><strong>Group jar</strong> On behalf of everyone going</span>
+          </label>
+        </fieldset>
+      )}
       <div className="sv-form-grid">
         <label className="tb-field">
           Amount
@@ -160,6 +181,9 @@ function LogForm({ accounts, onCancel, onSave, busy, error }) {
                 {bankFor(account).name}{" "}
                 {account.accountType === "SAVINGS" ? "Savings" : "Checking"}
                 {" "}••{account.accountLast4}
+                {bankFor(account).balance != null
+                  ? ` · ${bankFor(account).balance.toLocaleString("en-US", { style: "currency", currency: "USD" })} available`
+                  : ""}
               </option>
             ))}
           </select>
@@ -267,7 +291,7 @@ function MyJarForm({ trip, onCancel, onSave, busy, error }) {
   );
 }
 
-function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEditMine, onUseSuggestion }) {
+function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEditMine, onRemove, onUseSuggestion }) {
   const canEdit = canEditTrip(trip);
   const money = makeMoney(trip.currency);
   const when = countdown(trip, today);
@@ -280,7 +304,7 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEdi
   const ref = useRef(null);
   // The last two contributions, newest first
   const recent = [...(savings?.contributions ?? [])]
-    .filter((c) => c.date)
+    .filter((c) => c.date && !c.removedOn)
     .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
     .slice(0, 2);
 
@@ -325,7 +349,7 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEdi
 
       {hasGoal ? (
         <div className="sv-jar-info">
-          {trip.tripJar && <p className="sv-jar-label">{trip.myJar ? "Your jar" : "Trip jar"}</p>}
+          {trip.tripJar && <p className="sv-jar-label">{trip.myJar ? "Your jar" : "Group jar"}</p>}
           <p className="sv-jar-amount">
             <strong className="tb-num">{money(trip.savedAmount)}</strong> of {money(trip.savingsTarget)}
           </p>
@@ -337,7 +361,7 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEdi
           {trip.tripJar && trip.myJar && (
             <div className="sv-tripjar">
               <p>
-                Trip jar, {trip.tripJar.people} people: <strong className="tb-num">{money(trip.tripJar.saved)}</strong> of{" "}
+                Group jar, {trip.tripJar.people} people: <strong className="tb-num">{money(trip.tripJar.saved)}</strong> of{" "}
                 {money(trip.tripJar.target)}
               </p>
               <span className="sv-tripjar-bar" aria-hidden="true">
@@ -351,7 +375,7 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEdi
             </div>
           )}
           {trip.tripJar && !trip.myJar && (
-            <p className="sv-jar-line">Everyone's savings together. Each person's jar is private.</p>
+            <p className="sv-jar-line">Everyone's savings together. Each person's own jar is private.</p>
           )}
         </div>
       ) : (
@@ -399,8 +423,24 @@ function Jar({ trip, savings, highlighted, today, busy, onAdd, onEditGoal, onEdi
           {recent.map((c) => (
             <li key={c.id}>
               <span className="tb-num">+{money(c.amount)}</span>
-              <span>{c.description || (c.bankAccountId ? "From your bank" : "Added")}</span>
+              <span>
+                {c.description || (c.bankAccountId ? "From your bank" : "Added")}
+                {c.forGroup && <em className="sv-group-tag">Group</em>}
+              </span>
               <time dateTime={c.date}>{shortDate(c.date)}</time>
+              {canEdit && c.canDelete ? (
+                <button
+                  type="button"
+                  className="sv-recent-remove"
+                  aria-label={`Remove the ${money(c.amount)} added ${shortDate(c.date)}`}
+                  title="Remove (if you made a mistake)"
+                  onClick={() => onRemove(c)}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ) : (
+                <span />
+              )}
             </li>
           ))}
         </ul>
@@ -441,6 +481,7 @@ export default function SavingsPlanner() {
   const [error, setError] = useState("");
   const [savingsByTrip, setSavingsByTrip] = useState({}); // tripId -> savings detail
   const [accounts, setAccounts] = useState([]);
+  const [bankRefresh, setBankRefresh] = useState(0);
   const [dialog, setDialog] = useState(null); // { tripId, kind: "goal" | "add" }
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
@@ -504,6 +545,7 @@ export default function SavingsPlanner() {
       await action();
       setDialog(null);
       await load();
+      setBankRefresh((n) => n + 1);   // bank balances change when money moves in or out
     } catch (err) {
       const message = err.message || "Something went wrong. Please try again.";
       if (inDialog) setFormError(message);
@@ -596,7 +638,14 @@ export default function SavingsPlanner() {
   const chartEntries = goalTrips.flatMap((t) => {
     const s = savingsByTrip[t.tripId];
     if (!s) return [];
-    const dated = s.contributions.filter((c) => c.date).map((c) => ({ date: c.date, amount: Number(c.amount) }));
+    // Your own savings only: money you added for the group fills the group jar, not yours
+    // A removed contribution counts from when it was added until it was removed (the chart dips there)
+    const dated = s.contributions
+      .filter((c) => c.date && !c.forGroup)
+      .flatMap((c) => [
+        { date: c.date, amount: Number(c.amount) },
+        ...(c.removedOn ? [{ date: c.removedOn, amount: -Number(c.amount) }] : []),
+      ]);
     const firstDate = dated.map((c) => c.date).sort()[0] || today;
     const initialIsMine = !s.tripJar?.shared || t.role === "OWNER";
     return Number(s.initialSavedAmount) > 0 && initialIsMine
@@ -636,7 +685,22 @@ export default function SavingsPlanner() {
     .flatMap(([id, s]) => {
       const trip = tripsById[id];
       if (!s || !trip) return [];
-      const items = s.contributions.map((c) => ({ ...c, trip }));
+      // A removed contribution shows twice: when it was added, and when it was taken out
+      const items = s.contributions.flatMap((c) => [
+        { ...c, trip, canDelete: c.canDelete && !c.removedOn },
+        ...(c.removedOn
+          ? [{
+              ...c,
+              id: `removed-${c.id}`,
+              trip,
+              date: c.removedOn,
+              amount: -Number(c.amount),
+              description: `Removed${c.description ? `: ${c.description}` : ""}`,
+              removal: true,
+              canDelete: false,
+            }]
+          : []),
+      ]);
       if (Number(s.initialSavedAmount) > 0 && (!s.tripJar?.shared || trip.role === "OWNER")) {
         items.push({ id: `start-${id}`, amount: s.initialSavedAmount, date: null, description: "Already saved when the goal was set", trip, initial: true });
       }
@@ -683,6 +747,7 @@ const shownHistory = showAll ? filteredHistory : [];
         <SavingsBankCard
           onAccountsChange={setAccounts}
           onLogSavings={scrollToJars}
+          refreshKey={bankRefresh}
         />
 
         {error && <p role="alert" className="error-text">{error}</p>}
@@ -715,6 +780,7 @@ const shownHistory = showAll ? filteredHistory : [];
               onAdd={() => setDialog({ tripId: trip.tripId, kind: "add" })}
               onEditGoal={() => setDialog({ tripId: trip.tripId, kind: "goal" })}
               onEditMine={() => setDialog({ tripId: trip.tripId, kind: "mine" })}
+              onRemove={(contribution) => setToRemove({ trip, contribution })}
               onUseSuggestion={(s) => {
                 if (!canEditTrip(trip)) return;
 
@@ -842,13 +908,16 @@ const shownHistory = showAll ? filteredHistory : [];
                     <span className="sv-history-date">{c.date ? shortDate(c.date, c.date.slice(0, 4) !== today.slice(0, 4)) : "Start"}</span>
                     <span className="sv-history-desc">
                       {c.description || "Savings contribution"}
+                      {c.forGroup && <em className="sv-group-tag">Group jar</em>}
                       <small>
                         {c.trip.name}
                         {isPast ? " · past trip" : ""}
-                        {c.bankAccountId ? " · from your bank" : ""}
+                        {c.bankAccountId ? (c.removal ? " · back to your bank" : " · from your bank") : ""}
                       </small>
                     </span>
-                    <strong className="tb-num sv-history-amount">+{m(c.amount)}</strong>
+                    <strong className={`tb-num sv-history-amount${c.removal ? " is-removal" : ""}`}>
+                      {c.removal ? `−${m(Math.abs(c.amount))}` : `+${m(c.amount)}`}
+                    </strong>
                     {!c.initial && c.canDelete && canEditTrip(c.trip) ? (
                       <button
                         type="button"
@@ -891,6 +960,7 @@ const shownHistory = showAll ? filteredHistory : [];
             />
           ) : dialog.kind === "add" ? (
             <LogForm
+              trip={dialogTrip}
               accounts={accounts}
               busy={busy}
               error={formError}
@@ -945,6 +1015,7 @@ const shownHistory = showAll ? filteredHistory : [];
           <p>
             {makeMoney(toRemove.trip.currency)(toRemove.contribution.amount)} for {toRemove.trip.name}
             {toRemove.contribution.date ? ` on ${shortDate(toRemove.contribution.date, true)}` : ""} comes off your saved total.
+            {toRemove.contribution.bankAccountId ? " It goes back to your bank balance." : ""}
           </p>
         </ConfirmDialog>
       )}

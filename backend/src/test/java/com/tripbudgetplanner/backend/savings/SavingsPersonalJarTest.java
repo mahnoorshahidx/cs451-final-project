@@ -29,14 +29,17 @@ import com.tripbudgetplanner.backend.budget.TripBudgetRepository;
 import com.tripbudgetplanner.backend.expense.ExpenseRepository;
 import com.tripbudgetplanner.backend.member.SharedTripFixture;
 import com.tripbudgetplanner.backend.member.TripInvitationRepository;
+import com.tripbudgetplanner.backend.savings.dto.ContributionRequest;
 import com.tripbudgetplanner.backend.savings.dto.MyJarRequest;
 import com.tripbudgetplanner.backend.savings.dto.SavingsResponse;
 import com.tripbudgetplanner.backend.trip.TripService;
 import com.tripbudgetplanner.backend.trip.exception.TripAccessDeniedException;
 import com.tripbudgetplanner.backend.user.UserRepository;
 
-// Personal savings jars on a shared trip: each person who can save (owner, editors) has their own jar,
-// the trip jar adds everyone's together, and nobody sees anyone else's contributions.
+// Personal savings jars: the trip goal is split by everyone going (whether or not they use the app).
+// Each person who saves in the app (owner, editors) has their own jar; the group jar adds up all the
+// money actually added, so travelers who aren't on the app leave their part empty. Money can also be
+// added "for the group", which fills the group jar but not your own. Nobody sees anyone else's contributions.
 // Trip 10: Olivia owns it, Eddie is an editor, Vera a viewer.
 class SavingsPersonalJarTest {
 
@@ -45,6 +48,7 @@ class SavingsPersonalJarTest {
 
     private SharedTripFixture f;
     private SavingsMemberTargetRepository targets;
+    private SavingsContributionRepository contributions;
     private SavingsService service;
 
     private final SavingsContribution byOwner = contribution(1L, "50.00", OWNER_ID);
@@ -54,8 +58,9 @@ class SavingsPersonalJarTest {
     @BeforeEach
     void setUp() {
         f = new SharedTripFixture();
+        f.trip.setNumberOfTravelers(2);   // just Olivia and Eddie, unless a test says otherwise
         SavingsGoalRepository goals = mock(SavingsGoalRepository.class);
-        SavingsContributionRepository contributions = mock(SavingsContributionRepository.class);
+        contributions = mock(SavingsContributionRepository.class);
         TripBudgetRepository budgets = mock(TripBudgetRepository.class);
         targets = mock(SavingsMemberTargetRepository.class);
 
@@ -170,7 +175,8 @@ class SavingsPersonalJarTest {
     }
 
     @Test
-    void aTripNobodyElseSavesForWorksLikeBefore() {
+    void aSoloTripWorksLikeBefore() {
+        f.trip.setNumberOfTravelers(1);
         when(f.memberRepository.findByTripIdOrderByJoinedAtAsc(TRIP_ID)).thenReturn(List.of(f.viewerMember));
 
         SavingsResponse r = service.getSavings(TRIP_ID, OWNER_ID).orElseThrow();
@@ -178,6 +184,68 @@ class SavingsPersonalJarTest {
         assertFalse(r.tripJar().shared());
         assertMoney("2000.00", r.myJar().target());
         assertEquals(List.of(1L, 2L, 3L), ids(r));
+    }
+
+    @Test
+    void friendsWhoArentOnTheAppStillGetAShareButLeaveTheGroupJarEmpty() {
+        // Four people are going; only Olivia uses the app
+        f.trip.setNumberOfTravelers(4);
+        when(f.memberRepository.findByTripIdOrderByJoinedAtAsc(TRIP_ID)).thenReturn(List.of());
+
+        SavingsResponse r = service.getSavings(TRIP_ID, OWNER_ID).orElseThrow();
+
+        assertTrue(r.tripJar().shared());
+        assertEquals(4, r.tripJar().people());
+        assertMoney("500.00", r.myJar().target());          // 2000 / 4
+        assertMoney("175.00", r.myJar().saved());           // her 50 + 25 (legacy) + 100 saved before the goal
+        assertMoney("275.00", r.tripJar().saved());         // plus Eddie's 100 from before he left
+        assertEquals(13, r.tripJar().percentFunded());
+        assertEquals(List.of(1L, 2L, 3L), ids(r));          // nobody else saves in the app now, so she sees everything
+    }
+
+    @Test
+    void moneyAddedForTheGroupFillsTheGroupJarButNotYourOwn() {
+        byOwner.setForGroup(true);   // Olivia put her 50 in for everyone
+
+        SavingsResponse r = service.getSavings(TRIP_ID, OWNER_ID).orElseThrow();
+
+        assertMoney("125.00", r.myJar().saved());   // 25 + 100 initial, not the 50
+        assertMoney("275.00", r.tripJar().saved());
+        assertTrue(r.contributions().get(0).forGroup());
+    }
+
+    @Test
+    void addingForTheGroupIsStored() {
+        when(contributions.findBySavingsGoalIdOrderByTransactionDateDescIdDesc(GOAL_ID)).thenReturn(List.of());
+        org.mockito.ArgumentCaptor<SavingsContribution> saved = org.mockito.ArgumentCaptor.forClass(SavingsContribution.class);
+
+        service.addContribution(TRIP_ID, new ContributionRequest(new BigDecimal("60.00"), null, null, null, true), OWNER_ID);
+
+        verify(contributions).save(saved.capture());
+        assertTrue(saved.getValue().isForGroup());
+    }
+
+    @Test
+    void aRemovedContributionIsListedButDoesntCount() {
+        byOwner.markRemoved(LocalDate.of(2026, 11, 24));
+
+        SavingsResponse r = service.getSavings(TRIP_ID, OWNER_ID).orElseThrow();
+
+        assertMoney("125.00", r.myJar().saved());   // 25 + 100 initial, not the removed 50
+        assertEquals(LocalDate.of(2026, 11, 24), r.contributions().get(0).removedOn());
+        assertFalse(r.contributions().get(0).canDelete());
+    }
+
+    @Test
+    void removingKeepsItAsARemoval() {
+        when(contributions.findByIdAndSavingsGoalId(1L, GOAL_ID)).thenReturn(Optional.of(byOwner));
+
+        service.deleteContribution(TRIP_ID, byOwner.getId(), OWNER_ID);
+
+        assertTrue(byOwner.isRemoved());
+        verify(contributions).save(byOwner);
+        verify(contributions, never()).delete(any());
+        assertThrows(IllegalArgumentException.class, () -> service.deleteContribution(TRIP_ID, byOwner.getId(), OWNER_ID));
     }
 
     // ---------- Helpers ----------

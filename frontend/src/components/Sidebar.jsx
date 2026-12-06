@@ -6,8 +6,8 @@ import {
   ChevronsRight,
   House,
   LogOut,
-  PiggyBank,
   Plane,
+  Plus,
   Search,
   Settings,
   TrendingUp,
@@ -21,15 +21,31 @@ import { clearSession } from "../api/client";
 import TripbudgetMark from "./TripbudgetMark";
 import "../styles/Sidebar.css";
 
-const menuItems = [
-  { name: "Home", path: "/dashboard", Icon: House },
-  { name: "My Trips", path: "/trips", Icon: Plane },
-  { name: "Itinerary", path: "/itineraries", Icon: CalendarDays },
-  { name: "Search", path: "/search", Icon: Search },
-  { name: "Budget", path: "/budget-planner", Icon: Wallet },
-  { name: "Savings", path: "/savings-planner", Icon: TrendingUp },
-  { name: "Bank Connection", path: "/bank-connection", Icon: Landmark },
-  { name: "Shared Trips", path: "/shared-trips", Icon: Users },
+// Grouped by what people do most: their trips first, then money, then planning.
+// Bank accounts are set up once, so they sit at the bottom with Settings.
+const menuGroups = [
+  {
+    label: "Trips",
+    items: [
+      { name: "Home", path: "/dashboard", Icon: House },
+      { name: "My Trips", path: "/trips", Icon: Plane },
+      { name: "Shared Trips", path: "/shared-trips", Icon: Users },
+    ],
+  },
+  {
+    label: "Money",
+    items: [
+      { name: "Budget", path: "/budget-planner", Icon: Wallet },
+      { name: "Savings", path: "/savings-planner", Icon: TrendingUp },
+    ],
+  },
+  {
+    label: "Plan",
+    items: [
+      { name: "Search", path: "/search", Icon: Search },
+      { name: "Itinerary", path: "/itineraries", Icon: CalendarDays },
+    ],
+  },
 ];
 
 function Sidebar() {
@@ -73,22 +89,53 @@ function Sidebar() {
       </div>
 
       <nav className="sidebar-nav" aria-label="Main">
-        {menuItems.map(({ name, path, Icon }) => (
-          <NavLink
-            key={path}
-            to={path}
-            title={name}
-            aria-label={name}
-            className={linkClass}
-            onClick={closeMobileMenu}
-          >
-            <Icon className="sidebar-icon" size={19} strokeWidth={2} aria-hidden="true" />
-             <span>{name}</span>
-          </NavLink>
-        ))}
+        {/* The most common action, always one click away */}
+        <NavLink
+          to="/create-trip"
+          title="New trip"
+          aria-label="New trip"
+          className={({ isActive }) => `sidebar-new-trip ${isActive ? "active" : ""}`}
+          onClick={closeMobileMenu}
+        >
+          <Plus className="sidebar-icon" size={19} strokeWidth={2.4} aria-hidden="true" />
+          <span>New trip</span>
+        </NavLink>
+
+        {menuGroups.map(({ label, items }) => {
+          const headingId = `sidebar-group-${label.toLowerCase()}`;
+          return (
+            <div key={label} className="sidebar-group" role="group" aria-labelledby={headingId}>
+              <p id={headingId} className="sidebar-group-label">{label}</p>
+              {items.map(({ name, path, Icon }) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  title={name}
+                  aria-label={name}
+                  className={linkClass}
+                  onClick={closeMobileMenu}
+                >
+                  <Icon className="sidebar-icon" size={19} strokeWidth={2} aria-hidden="true" />
+                  <span>{name}</span>
+                </NavLink>
+              ))}
+            </div>
+          );
+        })}
       </nav>
 
       <div className="sidebar-footer">
+        <NavLink
+          to="/bank-connection"
+          title="Bank accounts"
+          aria-label="Bank accounts"
+          className={linkClass}
+          onClick={closeMobileMenu}
+        >
+          <Landmark className="sidebar-icon" size={19} strokeWidth={2} aria-hidden="true" />
+          <span>Bank accounts</span>
+        </NavLink>
+
         <NavLink
           to="/settings"
           title="Settings"

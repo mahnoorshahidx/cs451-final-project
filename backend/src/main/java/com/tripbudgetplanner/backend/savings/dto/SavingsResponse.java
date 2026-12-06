@@ -69,5 +69,15 @@ public record SavingsResponse(
     // bankAccountId is only shown to the person who owns that bank account; others get null.
     // addedByYou / canDelete tell the page whether to show a delete button (UC9).
     public record Contribution(Long id, BigDecimal amount, LocalDate date, String description, Long bankAccountId,
-                               boolean addedByYou, boolean canDelete) {}
+                               boolean addedByYou, boolean canDelete, boolean forGroup, LocalDate removedOn) {
+        public Contribution(Long id, BigDecimal amount, LocalDate date, String description, Long bankAccountId,
+                            boolean addedByYou, boolean canDelete) {
+            this(id, amount, date, description, bankAccountId, addedByYou, canDelete, false, null);
+        }
+
+        public Contribution(Long id, BigDecimal amount, LocalDate date, String description, Long bankAccountId,
+                            boolean addedByYou, boolean canDelete, boolean forGroup) {
+            this(id, amount, date, description, bankAccountId, addedByYou, canDelete, forGroup, null);
+        }
+    }
 }

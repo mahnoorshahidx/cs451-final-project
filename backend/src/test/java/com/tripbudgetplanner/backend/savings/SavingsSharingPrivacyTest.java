@@ -180,7 +180,8 @@ class SavingsSharingPrivacyTest {
 
         service.deleteContribution(TRIP_ID, byEditor.getId(), EDITOR_ID);
 
-        verify(contributions).delete(byEditor);
+        verify(contributions).save(byEditor);
+        assertTrue(byEditor.isRemoved(), "kept as a removal, not deleted");
     }
 
     @Test
@@ -201,7 +202,8 @@ class SavingsSharingPrivacyTest {
 
         service.deleteContribution(TRIP_ID, byEditor.getId(), OWNER_ID);
 
-        verify(contributions).delete(byEditor);
+        verify(contributions).save(byEditor);
+        assertTrue(byEditor.isRemoved(), "kept as a removal, not deleted");
     }
 
     @Test

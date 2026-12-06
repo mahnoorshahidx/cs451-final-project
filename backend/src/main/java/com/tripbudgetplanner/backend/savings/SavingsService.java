@@ -151,7 +151,7 @@ public class SavingsService {
             SavingsMemberTarget target = existing.orElseGet(() -> new SavingsMemberTarget(tripId, userId));
             target.setTargetAmount(request.targetAmount() != null
                 ? request.targetAmount()
-                : share(goal, peopleSaving(access.trip()), access.trip()));
+                : share(goal, travelers(access.trip(), peopleSaving(access.trip())), access.trip()));
             target.setPlannedMonthlyContribution(request.plannedMonthlyContribution());
             memberTargetRepository.save(target);
         }
@@ -175,15 +175,26 @@ public class SavingsService {
         return people;
     }
 
-    // An equal share of the trip goal, in the trip currency's precision
-    private static BigDecimal share(SavingsGoal goal, List<Long> people, Trip trip) {
-        return goal.getTargetAmount().divide(BigDecimal.valueOf(Math.max(1, people.size())),
-            currencyDecimals(trip), RoundingMode.HALF_UP);
+    // Everyone going on the trip, whether or not they use the app (at least everyone who saves in it)
+    private static int travelers(Trip trip, List<Long> savers) {
+        int going = trip == null ? 0 : trip.getNumberOfTravelers();
+        return Math.max(1, Math.max(going, savers.size()));
     }
 
-    // On a shared trip each person only sees their own contributions (legacy ones count as the owner's)
+    // An equal share of the trip goal, in the trip currency's precision
+    private static BigDecimal share(SavingsGoal goal, int travelers, Trip trip) {
+        return goal.getTargetAmount().divide(BigDecimal.valueOf(travelers), currencyDecimals(trip), RoundingMode.HALF_UP);
+    }
+
+    // When more than one person saves in the app, each only sees their own contributions
+    // (legacy ones count as the owner's)
     private static boolean isShared(List<Long> people) {
         return people.size() > 1;
+    }
+
+    // Contributions that still count (not removed)
+    private static List<SavingsContribution> active(List<SavingsContribution> list) {
+        return list.stream().filter(c -> !c.isRemoved()).toList();
     }
 
     private static List<SavingsContribution> ownOnly(List<SavingsContribution> all, Trip trip, Long userId) {
@@ -195,7 +206,8 @@ public class SavingsService {
     private Jars jars(SavingsGoal goal, Progress p, List<SavingsContribution> all, TripAccess access, Long userId) {
         Trip trip = access.trip();
         List<Long> people = peopleSaving(trip);
-        BigDecimal share = share(goal, people, trip);
+        int travelers = travelers(trip, people);
+        BigDecimal share = share(goal, travelers, trip);
 
         Map<Long, SavingsMemberTarget> custom = memberTargetRepository == null
             ? Map.of()
@@ -203,7 +215,9 @@ public class SavingsService {
                 .filter(t -> people.contains(t.getUserId()))
                 .collect(Collectors.toMap(SavingsMemberTarget::getUserId, Function.identity(), (a, b) -> a));
 
-        // Trip jar: the trip goal plus what people added to (or took off) their own share
+        // Group jar: the trip goal plus what people added to (or took off) their own share.
+        // It only fills with money actually added (by anyone in the app, or for the group),
+        // so travelers who aren't on the app leave their part empty.
         BigDecimal tripTarget = goal.getTargetAmount();
         for (SavingsMemberTarget t : custom.values()) {
             tripTarget = tripTarget.add(t.getTargetAmount().subtract(share));
@@ -211,7 +225,7 @@ public class SavingsService {
         tripTarget = tripTarget.max(BigDecimal.ZERO);
         BigDecimal tripRemaining = tripTarget.subtract(p.saved()).max(BigDecimal.ZERO);
         SavingsResponse.TripJar tripJar = new SavingsResponse.TripJar(tripTarget, p.saved(), tripRemaining,
-            percent(p.saved(), tripTarget), people.size(), isShared(people));
+            percent(p.saved(), tripTarget), travelers, travelers > 1);
 
         // Your jar: only for people who can save (not viewers)
         if (!people.contains(userId)) {
@@ -219,7 +233,9 @@ public class SavingsService {
         }
         SavingsMemberTarget mine = custom.get(userId);
         BigDecimal target = mine != null ? mine.getTargetAmount() : share;
+        // Your jar: what you added for yourself (money you added for the group only fills the group jar)
         BigDecimal saved = ownOnly(all, trip, userId).stream()
+            .filter(c -> !c.isForGroup())
             .map(SavingsContribution::getAmount)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (userId.equals(trip.getUser().getId())) {
@@ -270,13 +286,15 @@ public class SavingsService {
             ? null
             : request.description().trim();
 
-        contributionRepository.save(new SavingsContribution(
+        SavingsContribution contribution = new SavingsContribution(
             goal.getId(),
             request.bankAccountId(),
             request.amount(),
             request.date() == null ? today() : request.date(),
             description,
-            userId));
+            userId);
+        contribution.setForGroup(Boolean.TRUE.equals(request.forGroup()));
+        contributionRepository.save(contribution);
 
         return toResponse(goal, access, userId);
     }
@@ -291,11 +309,16 @@ public class SavingsService {
         SavingsContribution contribution = contributionRepository.findByIdAndSavingsGoalId(contributionId, goal.getId())
             .orElseThrow(() -> new IllegalArgumentException("Contribution not found"));
 
+        if (contribution.isRemoved()) {
+            throw new IllegalArgumentException("This contribution was already removed");
+        }
         // Editors can only delete contributions they added; the owner can delete any
         if (!canDelete(contribution, access, userId)) {
             throw new TripAccessDeniedException("You can only delete contributions you added.");
         }
-        contributionRepository.delete(contribution);
+        // Kept as a removal in the activity list; it no longer counts anywhere
+        contribution.markRemoved(today());
+        contributionRepository.save(contribution);
 
         return toResponse(goal, access, userId);
     }
@@ -335,20 +358,23 @@ public class SavingsService {
 
         // The whole goal first: these numbers ignore the filters
         Progress p = progress(goal);
-        List<SavingsContribution> all = contributionRepository
+        List<SavingsContribution> listed = contributionRepository
             .findBySavingsGoalIdOrderByTransactionDateDescIdDesc(goal.getId());
+        List<SavingsContribution> all = active(listed);
         SavingsProjection.Result projection = projection(goal, p, all, access.trip());
 
         // Then the filtered list (same order: newest first). On a shared trip, only your own.
+        // Removals are listed too (they show as taken out) but don't count in the totals
         List<SavingsContribution> visible = isShared(peopleSaving(access.trip()))
-            ? ownOnly(all, access.trip(), userId)
-            : all;
+            ? ownOnly(listed, access.trip(), userId)
+            : listed;
         List<SavingsContribution> matching = visible.stream()
             .filter(c -> fromDate == null || !c.getTransactionDate().isBefore(fromDate))
             .filter(c -> toDate == null || !c.getTransactionDate().isAfter(toDate))
             .filter(c -> accountId == null || accountId.equals(c.getBankAccountId()))
             .toList();
         BigDecimal filteredTotal = matching.stream()
+            .filter(c -> !c.isRemoved())
             .map(SavingsContribution::getAmount)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
@@ -360,7 +386,8 @@ public class SavingsService {
         }
 
         return new ContributionHistoryResponse(tripId, fromDate, toDate, accountId,
-            matching.size(), filteredTotal, toContributions(matching, access, userId),
+            (int) matching.stream().filter(c -> !c.isRemoved()).count(), filteredTotal,
+            toContributions(matching, access, userId),
             goal.getTargetAmount(), p.saved(), p.remaining(), p.percent(), p.status(),
             projection.projectedCompletionDate(), projection.status(),
             message);
@@ -400,6 +427,9 @@ public class SavingsService {
     }
 
     private static boolean canDelete(SavingsContribution contribution, TripAccess access, Long userId) {
+        if (contribution.isRemoved()) {
+            return false;
+        }
         if (access.role() == TripRole.OWNER) {
             return true;
         }
@@ -484,11 +514,16 @@ public class SavingsService {
     // so members never see each other's banking details.
     private SavingsResponse toResponse(SavingsGoal goal, TripAccess access, Long userId) {
         Progress p = progress(goal);
-        List<SavingsContribution> all = contributionRepository
+        List<SavingsContribution> listed = contributionRepository
             .findBySavingsGoalIdOrderByTransactionDateDescIdDesc(goal.getId());
+        List<SavingsContribution> all = active(listed);
         SavingsProjection.Result projection = projection(goal, p, all, access.trip());
         Jars jars = jars(goal, p, all, access, userId);
-        List<SavingsContribution> visible = jars.trip().shared() ? ownOnly(all, access.trip(), userId) : all;
+        // Privacy is about other people saving in the app, not travelers who aren't on it
+        // Removals are listed (so the page can show them) but nothing above counts them
+        List<SavingsContribution> visible = isShared(peopleSaving(access.trip()))
+            ? ownOnly(listed, access.trip(), userId)
+            : listed;
 
         return new SavingsResponse(
             goal.getTripId(),
@@ -523,7 +558,9 @@ public class SavingsService {
                 c.getDescription(),
                 myAccountIds.contains(c.getBankAccountId()) ? c.getBankAccountId() : null,
                 userId.equals(creatorOf(c, access.trip())),
-                canDelete(c, access, userId)))
+                canDelete(c, access, userId),
+                c.isForGroup(),
+                c.getRemovedOn()))
             .toList();
     }
 

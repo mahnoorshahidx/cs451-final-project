@@ -23,5 +23,12 @@ public record ContributionRequest(
     String description,
 
     // Optional: must be one of the user's connected accounts
-    Long bankAccountId
-) {}
+    Long bankAccountId,
+
+    // Optional: true adds it to the group jar on behalf of everyone instead of your own jar
+    Boolean forGroup
+) {
+    public ContributionRequest(BigDecimal amount, LocalDate date, String description, Long bankAccountId) {
+        this(amount, date, description, bankAccountId, null);
+    }
+}

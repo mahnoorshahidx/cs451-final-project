@@ -24,8 +24,17 @@ public class BankAccountController {
 
     private final BankAccountService bankAccountService;
 
+    // Optional so tests that build the controller by hand still work
+    private com.tripbudgetplanner.backend.savings.SavingsContributionRepository contributionRepository;
+
     public BankAccountController(BankAccountService bankAccountService) {
         this.bankAccountService = bankAccountService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setContributionRepository(
+            com.tripbudgetplanner.backend.savings.SavingsContributionRepository contributionRepository) {
+        this.contributionRepository = contributionRepository;
     }
 
     // Connect a bank account to the logged-in user
@@ -51,6 +60,10 @@ public class BankAccountController {
     }
 
     private BankAccountResponse toResponse(BankAccount a) {
-        return new BankAccountResponse(a.getId(), a.getAccountType(), a.getRoutingNumber(), a.getAccountLast4());
+        java.math.BigDecimal moved = contributionRepository == null || a.getId() == null
+            ? java.math.BigDecimal.ZERO
+            : contributionRepository.sumByBankAccountId(a.getId());
+        return new BankAccountResponse(a.getId(), a.getAccountType(), a.getRoutingNumber(), a.getAccountLast4(),
+            moved == null ? java.math.BigDecimal.ZERO : moved);
     }
 }

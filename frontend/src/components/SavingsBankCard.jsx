@@ -109,7 +109,8 @@ function BankDialog({ mode, busy, error, onClose, onConnect }) {
     </div>
   );
 }
-export default function SavingsBankCard({ onAccountsChange, onLogSavings }) {
+// refreshKey: bump it after money moves so the balances reload
+export default function SavingsBankCard({ onAccountsChange, onLogSavings, refreshKey = 0 }) {
   const [accounts, setAccounts] = useState(undefined);
   const [dialog, setDialog] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,7 +126,7 @@ export default function SavingsBankCard({ onAccountsChange, onLogSavings }) {
         setAccounts(null);
         setError(err.message);
       });
-  }, [onAccountsChange]);
+  }, [onAccountsChange, refreshKey]);
 
   async function connect(details) {
     setBusy(true);
