@@ -427,25 +427,25 @@
 /* Dark mode */
 
 [data-theme="dark"] .ai-questionnaire {
-  --ai-accent: #c5b0e5;
-  --ai-accent-hover: #81729d;
-  --ai-accent-soft: #454155;
-  --ai-text: #f1edf8;
-  --ai-muted: #c5bdd2;
-  --ai-card: #353344;
-  --ai-input: #292733;
+  --ai-accent: #93B4D2;
+  --ai-accent-hover: #4A6A93;
+  --ai-accent-soft: #24385A;
+  --ai-text: #EAF0F7;
+  --ai-muted: #9FAEC3;
+  --ai-card: #18233A;
+  --ai-input: #111A29;
   --ai-border: #625b70;
   --ai-shadow: none;
 }
 
 [data-theme="dark"] .ai-questionnaire-submit {
   color: #ffffff;
-  background: #71658e;
-  border-color: #71658e;
+  background: #3F5E88;
+  border-color: #3F5E88;
 }
 
 [data-theme="dark"] .ai-questionnaire-submit:hover {
-  background: #81729d;
+  background: #4A6A93;
 }
 
 /* Responsive layout */

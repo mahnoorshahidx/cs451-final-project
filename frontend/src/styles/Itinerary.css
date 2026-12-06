@@ -916,7 +916,7 @@
 
 [data-theme="dark"] .manual-itinerary-form { background: var(--tb-border); }
 [data-theme="dark"] .manual-itinerary-form label,
-[data-theme="dark"] .manual-itinerary-cancel { color: #e8dff5; }
+[data-theme="dark"] .manual-itinerary-cancel { color: #EAF0F7; }
 
 [data-theme="dark"] .manual-itinerary-form input,
 [data-theme="dark"] .manual-itinerary-form select,
@@ -941,7 +941,7 @@
 [data-theme="dark"] .manual-itinerary-primary:hover { background: var(--tb-primary-bg); }
 [data-theme="dark"] .manual-itinerary-activity-actions .manual-itinerary-remove { color: #f0a5ac; }
 [data-theme="dark"] .manual-itinerary-form input::placeholder,
-[data-theme="dark"] .manual-itinerary-form textarea::placeholder { color: #bcb4c8; }
+[data-theme="dark"] .manual-itinerary-form textarea::placeholder { color: #9FAEC3; }
 [data-theme="dark"] .manual-itinerary-error { color: #F0A193; }
 
 @media (max-width: 1100px) {
@@ -1375,7 +1375,7 @@
 [data-theme="dark"] .itcal-anytime-label,
 [data-theme="dark"] .itcal-help { color: var(--tb-text-muted); }
 [data-theme="dark"] .itcal-view-toggle button,
-[data-theme="dark"] .itcal-navigation button { color: #d9cbe8; }
+[data-theme="dark"] .itcal-navigation button { color: #C4CFDD; }
 [data-theme="dark"] .itcal-view-toggle button.is-active,
 [data-theme="dark"] .itcal-timeline-day.is-selected,
 [data-theme="dark"] .itcal-more { color: var(--tb-accent-strong); }
@@ -2355,7 +2355,7 @@
 }
 
 [data-theme="dark"] .itinerary-ai-error {
-  background: #3d2f3a;
+  background: #432A2C;
   border-color: #7a4a55;
   color: #F0A193;
 }

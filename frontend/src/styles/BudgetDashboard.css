@@ -870,35 +870,35 @@
 }
 
 /* ==================================
-   BUDGET - LAVENDER CHARCOAL (dark)
+   BUDGET - NAVY (dark)
 ================================== */
 
 [data-theme="dark"] .bd-page {
-  --bd-accent: #B8A5D6;
-  --bd-accent-dark: #CDBDE8;
-  --bd-accent-tint: rgba(184, 165, 214, 0.12);
-  --bd-ink: #F1EDF8;
-  --bd-muted: #C5BDD2;
-  --bd-line: #423D52;
-  --bd-bg: #24232E;
-  --bd-surface: #2D2B39;
+  --bd-accent: #93B4D2;
+  --bd-accent-dark: #B4CDE3;
+  --bd-accent-tint: rgba(147, 180, 210, 0.12);
+  --bd-ink: #EAF0F7;
+  --bd-muted: #9FAEC3;
+  --bd-line: #2A3A57;
+  --bd-bg: #111A29;
+  --bd-surface: #18233A;
   --bd-error: #F4A3A3;
   --bd-warn: #F2C46B;
   --bd-warn-tint: rgba(242, 196, 107, 0.12);
 
-  --bd-c0: #B8A5D6;
+  --bd-c0: #93B4D2;
   --bd-c1: #7FB3F5;
   --bd-c2: #F29C6B;
   --bd-c3: #7ED3A0;
   --bd-c4: #F2C46B;
-  --bd-buffer: #4A4459;
+  --bd-buffer: #2A3A57;
 
-  --bd-hero-from: #3B3550;
-  --bd-hero-to: #625578;
+  --bd-hero-from: #22345A;
+  --bd-hero-to: #34507A;
 }
 
 [data-theme="dark"] .bd-primary {
-  color: #24232E;
+  color: #111A29;
 }
 
 [data-theme="dark"] .bd-savings {
@@ -906,8 +906,8 @@
 }
 
 [data-theme="dark"] .bd-form input {
-  background: #353344;
-  border-color: #625578;
+  background: #18233A;
+  border-color: #34507A;
 }
 
 [data-theme="dark"] .bd-form input[type="date"] {

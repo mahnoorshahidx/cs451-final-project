@@ -44,7 +44,7 @@
 .st-choice { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 30px; min-height: 264px; color: var(--st-ink); transition: transform .2s, box-shadow .2s, border-color .2s; }
 .st-choice:hover { transform: translateY(-3px); box-shadow: 0 20px 42px rgba(52,78,104,.14); border-color: rgba(142,172,197,.7); }
 .st-choice-icon, .st-invite-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(145deg, #dce8f1, #c6dae9); color: #344e68; }
-.st-choice-icon-alt { background: linear-gradient(145deg, #e6e1f0, #d9cde9); color: #71658e; }
+.st-choice-icon-alt { background: linear-gradient(145deg, #DCE7F1, #CFDDEB); color: #3F5E88; }
 .st-choice-title { display: block; margin-top: 23px; font-size: 21px; font-weight: 750; letter-spacing: -.025em; }
 .st-choice-desc { display: block; margin-top: 9px; font-size: 14px; color: var(--st-muted); line-height: 1.65; max-width: 380px; }
 .st-choice-cta { display: inline-flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 22px; color: var(--st-accent-2); font-size: 14px; font-weight: 800; }
@@ -100,7 +100,7 @@
 .st-avatars { display: flex; align-items: center; padding-left: 8px; flex-shrink: 0; }
 .st-avatar { width: 35px; height: 35px; border: 2px solid var(--st-glass-line); box-sizing: border-box; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin-left: -8px; font-size: 10px; font-weight: 800; letter-spacing: -.02em; flex-shrink: 0; }
 .st-avatar-0 { color: #344e68; background: #c6dae9; }
-.st-avatar-1 { color: #695788; background: #e1d6ee; }
+.st-avatar-1 { color: #3F5E88; background: #DCE7F1; }
 .st-avatar-2 { color: #846034; background: #f1dfb9; }
 .st-avatar-3 { color: #37736a; background: #cee8df; }
 .st-avatar-extra { color: var(--st-accent); background: var(--st-soft); }
@@ -154,7 +154,7 @@
 .st-activity-comment .st-activity-symbol { background: #dfebf5; }
 .st-activity-contribution .st-activity-symbol { background: #dce9e0; color: #477456; }
 .st-activity-plan .st-activity-symbol { background: #eee5d7; color: #987345; }
-.st-activity-member .st-activity-symbol { background: #e3dbef; color: #715f8b; }
+.st-activity-member .st-activity-symbol { background: #DCE7F1; color: #3F5E88; }
 .st-activity-body { padding: 20px; border-radius: 18px; }
 .st-activity-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 7px; }
 .st-activity-top h3 { margin: 5px 0 0; font-size: 15px; }
@@ -185,36 +185,36 @@
 
 /* Existing site dark-mode palette: lavender and charcoal. */
 [data-theme="dark"] .shared-trips-page {
-  --st-ink: #f1edf8;
-  --st-muted: #c5bdd2;
-  --st-accent: #d8c8ed;
-  --st-accent-2: #c5b0e5;
-  --st-glass: rgba(53, 51, 68, 0.88);
-  --st-glass-line: rgba(190, 175, 215, 0.20);
-  --st-divider: rgba(190, 175, 215, 0.21);
-  --st-hover: rgba(113, 101, 142, 0.27);
-  --st-soft: rgba(113, 101, 142, 0.23);
-  --st-pill: rgba(113, 101, 142, 0.36);
-  --st-track: #504960;
+  --st-ink: #EAF0F7;
+  --st-muted: #9FAEC3;
+  --st-accent: #B4CDE3;
+  --st-accent-2: #93B4D2;
+  --st-glass: rgba(24, 35, 58, 0.88);
+  --st-glass-line: rgba(147, 180, 210, 0.20);
+  --st-divider: rgba(147, 180, 210, 0.21);
+  --st-hover: rgba(74, 106, 147, 0.27);
+  --st-soft: rgba(74, 106, 147, 0.23);
+  --st-pill: rgba(74, 106, 147, 0.36);
+  --st-track: #2A3A57;
 }
-[data-theme="dark"] .shared-trips-page .st-hero { background: linear-gradient(130deg, rgba(53,51,68,.95), rgba(80,73,96,.84)); }
-[data-theme="dark"] .shared-trips-page .st-hero::after { background: radial-gradient(circle, rgba(113,101,142,.4), transparent 72%); }
-[data-theme="dark"] .shared-trips-page .st-hero .st-route-art { color: rgba(216,200,237,.16); }
-[data-theme="dark"] .shared-trips-page .st-choice-icon { color: #e8dff5; background: #625578; }
-[data-theme="dark"] .shared-trips-page .st-choice-icon-alt { background: #504960; color: #e8dff5; }
-[data-theme="dark"] .shared-trips-page .st-button-primary { background: linear-gradient(135deg, #81729d, #625578); }
+[data-theme="dark"] .shared-trips-page .st-hero { background: linear-gradient(130deg, rgba(24,35,58,.95), rgba(42,58,87,.84)); }
+[data-theme="dark"] .shared-trips-page .st-hero::after { background: radial-gradient(circle, rgba(74,106,147,.4), transparent 72%); }
+[data-theme="dark"] .shared-trips-page .st-hero .st-route-art { color: rgba(196,214,232,.16); }
+[data-theme="dark"] .shared-trips-page .st-choice-icon { color: #EAF0F7; background: #34507A; }
+[data-theme="dark"] .shared-trips-page .st-choice-icon-alt { background: #2A3A57; color: #EAF0F7; }
+[data-theme="dark"] .shared-trips-page .st-button-primary { background: linear-gradient(135deg, #4A6A93, #34507A); }
 [data-theme="dark"] .shared-trips-page .st-status-ready { color: #d2eedb; background: rgba(85,139,105,.3); }
-[data-theme="dark"] .shared-trips-page .st-progress > span { background: linear-gradient(90deg, #ab97c7, #81729d); }
-[data-theme="dark"] .shared-trips-page .st-donut-fill { stroke: #b8a5d6; }
-[data-theme="dark"] .shared-trips-page .st-pulse-bars span { background: linear-gradient(180deg, #b8a5d6, #71658e); }
-[data-theme="dark"] .shared-trips-page .st-detail-hero { background: linear-gradient(125deg, #363242, #625578 65%, #81729d); }
-[data-theme="dark"] .shared-trips-page .st-activity-symbol { border-color: #353344; }
+[data-theme="dark"] .shared-trips-page .st-progress > span { background: linear-gradient(90deg, #93B4D2, #4A6A93); }
+[data-theme="dark"] .shared-trips-page .st-donut-fill { stroke: #93B4D2; }
+[data-theme="dark"] .shared-trips-page .st-pulse-bars span { background: linear-gradient(180deg, #93B4D2, #3F5E88); }
+[data-theme="dark"] .shared-trips-page .st-detail-hero { background: linear-gradient(125deg, #1F2D48, #34507A 65%, #4A6A93); }
+[data-theme="dark"] .shared-trips-page .st-activity-symbol { border-color: #18233A; }
 [data-theme="dark"] .shared-trips-page .st-activity-comment .st-activity-symbol { background: #4e5a6d; color: #e0edf7; }
 [data-theme="dark"] .shared-trips-page .st-activity-contribution .st-activity-symbol { background: #3d5b4e; color: #d2eedb; }
 [data-theme="dark"] .shared-trips-page .st-activity-plan .st-activity-symbol { background: #61523e; color: #f4e7bf; }
-[data-theme="dark"] .shared-trips-page .st-activity-member .st-activity-symbol { background: #625578; color: #f1edf8; }
+[data-theme="dark"] .shared-trips-page .st-activity-member .st-activity-symbol { background: #34507A; color: #EAF0F7; }
 [data-theme="dark"] .shared-trips-page .st-activity-footer strong { background: rgba(85,139,105,.3); color: #d2eedb; }
-[data-theme="dark"] .shared-trips-page .st-avatar { border-color: #51495f; }
+[data-theme="dark"] .shared-trips-page .st-avatar { border-color: #2A3A57; }
 
 @media (max-width: 1100px) {
   .st-share-grid, .st-detail-grid { grid-template-columns: minmax(0, 1fr); }
@@ -520,7 +520,7 @@
 }
 
 [data-theme="dark"] .shared-trips-page .st-contributor-filter select {
-  background: #322f3e;
+  background: #1F2D48;
 }
 
 /* ================= Redesign layer: app theme ================= */

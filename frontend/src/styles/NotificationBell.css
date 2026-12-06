@@ -171,63 +171,63 @@
 
 /* Notification bell */
 [data-theme="dark"] .notification-bell {
-  background: rgba(80, 73, 96, 0.65);
-  border-color: rgba(190, 175, 215, 0.25);
-  color: #F1EDF8;
+  background: rgba(42, 58, 87, 0.65);
+  border-color: rgba(147, 180, 210, 0.25);
+  color: #EAF0F7;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
 }
 
 [data-theme="dark"] .notification-bell:hover {
-  background: rgba(113, 101, 142, 0.65);
+  background: rgba(74, 106, 147, 0.65);
 }
 
 /* Unread count */
 [data-theme="dark"] .notification-count {
-  background: #81729D;
+  background: #4A6A93;
   color: #FFFFFF;
 }
 
 /* Notification dropdown */
 [data-theme="dark"] .notification-dropdown {
-  background: rgba(42, 40, 54, 0.97);
-  border-color: rgba(190, 175, 215, 0.25);
+  background: rgba(24, 35, 58, 0.97);
+  border-color: rgba(147, 180, 210, 0.25);
   box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
 }
 
 /* Dropdown heading */
 [data-theme="dark"] .notification-dropdown h3 {
-  color: #F1EDF8;
+  color: #EAF0F7;
 }
 
 /* Notification cards */
 [data-theme="dark"] .notification-item {
-  background: rgba(53, 51, 68, 0.9);
-  border-color: rgba(190, 175, 215, 0.18);
+  background: rgba(24, 35, 58, 0.9);
+  border-color: rgba(147, 180, 210, 0.18);
 }
 
 /* Unread notifications */
 [data-theme="dark"] .notification-item.unread {
-  background: rgba(113, 101, 142, 0.35);
-  border-color: #81729D;
+  background: rgba(74, 106, 147, 0.35);
+  border-color: #4A6A93;
 }
 
 /* Notification text */
 [data-theme="dark"] .notification-item p {
-  color: #E8DFF5;
+  color: #EAF0F7;
 }
 
 /* Mark as read button */
 [data-theme="dark"] .notification-item button {
-  color: #C5B0E5;
+  color: #93B4D2;
 }
 
 [data-theme="dark"] .notification-item button:hover {
-  color: #F1EDF8;
+  color: #EAF0F7;
 }
 
 /* Empty notifications message */
 [data-theme="dark"] .notification-empty {
-  color: #C5BDD2;
+  color: #9FAEC3;
 }
 
 /* ==================================

@@ -452,7 +452,7 @@
 [data-theme="dark"] .dashboard-page::before {
   background: radial-gradient(
     circle,
-    rgba(160, 140, 190, 0.18),
+    rgba(147, 180, 210, 0.18),
     transparent 70%
   );
 }
@@ -461,8 +461,8 @@
 [data-theme="dark"] .dashboard-banner,
 [data-theme="dark"] .dashboard-plan,
 [data-theme="dark"] .dashboard-card {
-  background: rgba(53, 51, 68, 0.88);
-  border: 1px solid rgba(190, 175, 215, 0.18);
+  background: rgba(24, 35, 58, 0.88);
+  border: 1px solid rgba(147, 180, 210, 0.18);
   box-shadow:
     0 12px 35px rgba(0, 0, 0, 0.15),
     inset 0 1px 1px rgba(255, 255, 255, 0.08);
@@ -475,7 +475,7 @@
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(220, 205, 240, 0.25),
+    rgba(196, 214, 232, 0.25),
     transparent
   );
 }
@@ -483,36 +483,36 @@
 /* Headings */
 [data-theme="dark"] .dashboard-banner h1,
 [data-theme="dark"] .plan-info h2 {
-  color: #F1EDF8;
+  color: #EAF0F7;
 }
 
 /* Description text */
 [data-theme="dark"] .dashboard-banner p,
 [data-theme="dark"] .plan-info p {
-  color: #C5BDD2;
+  color: #9FAEC3;
 }
 
 /* Create trip icon */
 [data-theme="dark"] .plan-icon {
-  background: linear-gradient(145deg, #504960, #403B50);
-  border-color: rgba(190, 175, 215, 0.2);
-  color: #E8DFF5;
+  background: linear-gradient(145deg, #2A3A57, #22345A);
+  border-color: rgba(147, 180, 210, 0.2);
+  color: #EAF0F7;
 }
 
 /* Create trip button */
 [data-theme="dark"] .plan-link {
   background: linear-gradient(
     180deg,
-    #81729D,
-    #625578
+    #4A6A93,
+    #34507A
   );
-  border-color: rgba(220, 205, 240, 0.2);
+  border-color: rgba(196, 214, 232, 0.2);
   color: #FFFFFF;
 }
 
 /* Upcoming trips heading */
 [data-theme="dark"] .dashboard-page .dashboard-main > h2 {
-  color: #F1EDF8;
+  color: #EAF0F7;
 }
 
 
@@ -1039,25 +1039,25 @@
 
 /* Dark mode */
 [data-theme="dark"] .dashboard-trips .dashboard-trip-card {
-  background: rgba(53, 51, 68, 0.94);
-  border-color: rgba(190, 175, 215, 0.2);
+  background: rgba(24, 35, 58, 0.94);
+  border-color: rgba(147, 180, 210, 0.2);
 }
 
 [data-theme="dark"] .dashboard-trip-body h3 {
-  color: #f1edf8;
+  color: #EAF0F7;
 }
 
 [data-theme="dark"] .dashboard-trip-location,
 [data-theme="dark"] .dashboard-trip-details {
-  color: #c5bdd2;
+  color: #9FAEC3;
 }
 
 [data-theme="dark"] .dashboard-trip-actions {
-  border-top-color: rgba(190, 175, 215, 0.2);
+  border-top-color: rgba(147, 180, 210, 0.2);
 }
 
 [data-theme="dark"] .dashboard-trip-actions a {
-  color: #d2bff0;
+  color: #B4CDE3;
 }
 
 @media (prefers-reduced-motion: reduce) {
