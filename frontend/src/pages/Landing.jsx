@@ -43,8 +43,8 @@ function Landing() {
     <div className="landing">
       <header className="landing-nav">
         <Link to="/" className="landing-brand">
-          <TripbudgetMark size={26} />
-          <span className="tb-wide">Tripbudget</span>
+          <TripbudgetMark size={38} />
+          <span className="tb-wide">TripJar</span>
         </Link>
 
         <nav className="landing-links" aria-label="Page sections">
@@ -70,7 +70,7 @@ function Landing() {
               <span className="tb-wide">Dream it.</span>
               <span className="tb-serif">budget it,</span>
               <span className="tb-wide landing-title-go">
-                Go. <TripbudgetMark size={44} />
+                Go. <TripbudgetMark size={72} />
               </span>
             </h1>
 
@@ -147,7 +147,7 @@ function Landing() {
       </main>
 
       <footer className="landing-footer">
-        <span>Tripbudget · CS 451 final project</span>
+        <span>TripJar · CS 451 final project</span>
         <div>
           <Link to="/login">Sign in</Link>
           <Link to="/signup">Create account</Link>

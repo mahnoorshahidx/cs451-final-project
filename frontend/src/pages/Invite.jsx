@@ -128,8 +128,8 @@ function Invite() {
     <main className="invite-page">
 
       <Link to="/" className="invite-brand">
-        <TripbudgetMark />
-        <span className="tb-wide">Tripbudget</span>
+        <TripbudgetMark size={34} />
+        <span className="tb-wide">TripJar</span>
       </Link>
 
       <section className="tb-card invite-card">

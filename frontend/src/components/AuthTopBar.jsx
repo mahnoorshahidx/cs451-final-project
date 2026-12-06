@@ -7,8 +7,8 @@ export default function AuthTopBar() {
   return (
     <div className="auth-top">
       <Link to="/" className="auth-brand">
-        <TripbudgetMark size={22} />
-        <span className="tb-wide">Tripbudget</span>
+        <TripbudgetMark size={32} />
+        <span className="tb-wide">TripJar</span>
       </Link>
 
       <Link to="/" className="auth-back">

@@ -71,11 +71,11 @@ function Sidebar() {
         <NavLink
             to="/dashboard"
             className="sidebar-brand"
-            title="Tripbudget home"
+            title="TripJar home"
             onClick={closeMobileMenu}
           >
-          <TripbudgetMark />
-          <span className="tb-wide">Tripbudget</span>
+          <TripbudgetMark size={34} />
+          <span className="tb-wide">TripJar</span>
         </NavLink>
 
         <button

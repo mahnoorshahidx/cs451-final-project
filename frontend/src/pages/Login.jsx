@@ -245,7 +245,7 @@ function Login() {
                             </form>
 
                             <p className="signup-text">
-                                New to Tripbudget? <Link
+                                New to TripJar? <Link
                                     to="/signup"
                                     state={{ returnTo }}
                                 >
