@@ -17,4 +17,7 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
 
     // Finds trips starting on a specific date
     List<Trip> findByStartDate(LocalDate startDate);
+
+    // Trips starting in a date range (trip reminders: any trip starting within the next 7 days)
+    List<Trip> findByStartDateBetween(LocalDate from, LocalDate to);
 }

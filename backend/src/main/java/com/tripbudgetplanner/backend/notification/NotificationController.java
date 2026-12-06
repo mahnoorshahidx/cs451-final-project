@@ -31,6 +31,13 @@ public class NotificationController {
         return notificationService.getUserNotifications(userId);
     }
 
+    // Marks all of the logged-in user's notifications as read
+    @PatchMapping("/read-all")
+    public ResponseEntity<Void> markAllAsRead(@AuthenticationPrincipal Long userId) {
+        notificationService.markAllAsRead(userId);
+        return ResponseEntity.noContent().build();
+    }
+
     // Marks a notification as read
     @PatchMapping("/{id}/read")
     public ResponseEntity<Void> markAsRead(

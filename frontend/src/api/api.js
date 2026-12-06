@@ -170,6 +170,10 @@ export const changePassword = (passwords) =>
 export const getNotifications = () =>
   apiFetch("/api/notifications");
 
+// Marks all of the user's notifications as read
+export const markAllNotificationsAsRead = () =>
+  apiFetch("/api/notifications/read-all", { method: "PATCH" });
+
 // Marks a notification as read
 export const markNotificationAsRead = (id) =>
   apiFetch(`/api/notifications/${id}/read`, {

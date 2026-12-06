@@ -1,276 +1,112 @@
-/* Notification bell container */
-.notification-container {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-  }
-  
-  /* Bell button */
-  .notification-bell {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid rgba(255, 255, 255, 0.7);
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.55);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 4px 16px rgba(52, 78, 104, 0.08);
-    font-size: 21px;
-    cursor: pointer;
-    transition: background 0.2s ease;
-  }
-  
-  .notification-bell:hover {
-    background: rgba(255, 255, 255, 0.85);
-  }
-  
-  /* Unread notification count */
-  .notification-count {
-    position: absolute;
-    top: -5px;
-    right: -5px;
-    min-width: 19px;
-    height: 19px;
-    padding: 0 4px;
-    border-radius: 999px;
-    background: #344e68;
-    color: white;
-    font-size: 11px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  
-  /* Notification dropdown */
-  .notification-dropdown {
-    position: absolute;
-    top: calc(100% + 12px);
-    right: 0;
-    width: 340px;
-    max-width: calc(100vw - 32px);
-    max-height: 380px;
-    overflow-y: auto;
-    padding: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.8);
-    border-radius: 18px;
-    background: rgba(248, 251, 253, 0.97);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    box-shadow: 0 12px 35px rgba(52, 78, 104, 0.16);
-    z-index: 1000;
-  }
-  
-  /* Dropdown heading */
-  .notification-dropdown h3 {
-    margin: 0 0 16px;
-    color: #344e68;
-    font-size: 17px;
-    font-weight: 600;
-  }
-  
-  /* Individual notifications */
-  .notification-item {
-    padding: 14px;
-    margin-bottom: 10px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.65);
-    border: 1px solid rgba(220, 232, 241, 0.8);
-  }
-  
-  .notification-item.unread {
-    background: rgba(220, 232, 241, 0.65);
-    border-color: #b7ccdd;
-  }
-  
-  .notification-item.read {
-    opacity: 0.7;
-  }
-  
-  .notification-item p {
-    margin: 0 0 10px;
-    color: #344e68;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  
-  /* Mark as read button */
-  .notification-item button {
-    border: none;
-    padding: 0;
-    background: transparent;
-    color: #344e68;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  
-  .notification-item button:hover {
-    text-decoration: underline;
-  }
-  
-  /* Empty notifications message */
-  .notification-empty {
-    margin: 0;
-    color: #71869a;
-    font-size: 13px;
-  }
-  
-/* Mobile layout */
-@media (max-width: 600px) {
-  .notification-dropdown {
-    left: 0;
-    right: auto;
-    width: 290px;
-    max-width: calc(100vw - 32px);
-    box-sizing: border-box;
-    padding: 16px;
-  }
+/* Notifications: a row in the sidebar that opens a panel beside it */
+
+.notification-container { position: relative; margin-bottom: 12px; }
+
+.notification-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
 }
+.notification-toggle.is-open { background: var(--tb-surface-hover); color: var(--tb-text); }
+.notification-toggle:focus-visible { outline: 3px solid var(--tb-blue); outline-offset: 2px; }
 
-
-/* Position the notification badge */
-.notification-bell {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Small red unread notification badge */
+.notification-icon-wrap { position: relative; display: inline-flex; }
 .notification-badge {
   position: absolute;
-  top: -6px;
-  right: -6px;
-
-  background-color: #ef4444;
-  color: white;
-
-  min-width: 18px;
-  height: 18px;
+  top: -7px;
+  right: -9px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 4px;
-  border-radius: 50%;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
   box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--tb-red, #C4483A);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 17px;
+  text-align: center;
+  border: 2px solid var(--tb-surface);
 }
 
-/* ==================================
-   NOTIFICATIONS - LAVENDER CHARCOAL
-================================== */
-
-/* Notification bell */
-[data-theme="dark"] .notification-bell {
-  background: rgba(42, 58, 87, 0.65);
-  border-color: rgba(147, 180, 210, 0.25);
-  color: #EAF0F7;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-}
-
-[data-theme="dark"] .notification-bell:hover {
-  background: rgba(74, 106, 147, 0.65);
-}
-
-/* Unread count */
-[data-theme="dark"] .notification-count {
-  background: #4A6A93;
-  color: #FFFFFF;
-}
-
-/* Notification dropdown */
-[data-theme="dark"] .notification-dropdown {
-  background: rgba(24, 35, 58, 0.97);
-  border-color: rgba(147, 180, 210, 0.25);
-  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.25);
-}
-
-/* Dropdown heading */
-[data-theme="dark"] .notification-dropdown h3 {
-  color: #EAF0F7;
-}
-
-/* Notification cards */
-[data-theme="dark"] .notification-item {
-  background: rgba(24, 35, 58, 0.9);
-  border-color: rgba(147, 180, 210, 0.18);
-}
-
-/* Unread notifications */
-[data-theme="dark"] .notification-item.unread {
-  background: rgba(74, 106, 147, 0.35);
-  border-color: #4A6A93;
-}
-
-/* Notification text */
-[data-theme="dark"] .notification-item p {
-  color: #EAF0F7;
-}
-
-/* Mark as read button */
-[data-theme="dark"] .notification-item button {
-  color: #93B4D2;
-}
-
-[data-theme="dark"] .notification-item button:hover {
-  color: #EAF0F7;
-}
-
-/* Empty notifications message */
-[data-theme="dark"] .notification-empty {
-  color: #9FAEC3;
-}
-
-/* ==================================
-   REDESIGN: round bell that matches theme.css
-================================== */
-
-.notification-bell,
-[data-theme="dark"] .notification-bell {
-  width: 46px;
-  height: 46px;
-  border-radius: var(--tb-radius-pill);
+.notification-panel {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 14px);
+  z-index: 1000;
+  width: 360px;
+  max-height: min(520px, calc(100vh - 40px));
+  overflow-y: auto;
+  padding: 16px;
+  box-sizing: border-box;
   border: 1px solid var(--tb-border);
+  border-radius: 18px;
   background: var(--tb-surface);
+  box-shadow: var(--tb-shadow-pop, 0 24px 48px -24px rgba(18, 28, 48, 0.35));
+  font-family: var(--tb-font-body);
+}
+
+.notification-panel-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.notification-panel-head h3 { margin: 0; margin-right: auto; font-size: 16px; color: var(--tb-text); }
+.notification-text-btn {
+  border: 0; padding: 4px 2px; background: none; cursor: pointer;
+  color: var(--tb-accent-strong, var(--tb-blue)); font: inherit; font-size: 13px; font-weight: 700;
+}
+.notification-text-btn:hover { text-decoration: underline; }
+.notification-close {
+  display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--tb-text-muted); cursor: pointer;
+}
+.notification-close:hover { background: var(--tb-surface-hover); color: var(--tb-text); }
+.notification-text-btn:focus-visible, .notification-close:focus-visible, .notification-open:focus-visible {
+  outline: 3px solid var(--tb-blue); outline-offset: 2px;
+}
+
+.notification-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.notification-open {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   color: var(--tb-text);
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.notification-open:hover { background: var(--tb-surface-hover); }
+.notification-item.is-unread .notification-open { background: var(--tb-blue-tint); }
+.notification-kind {
+  flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--tb-surface-hover); color: var(--tb-accent-strong, var(--tb-blue));
+}
+.notification-item.is-unread .notification-kind { background: var(--tb-surface); }
+.notification-text { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.45; }
+.notification-text small { display: block; margin-top: 3px; font-size: 12px; color: var(--tb-text-muted); }
+.notification-item.is-read .notification-text { color: var(--tb-text-soft, var(--tb-text-muted)); }
+.notification-dot { flex-shrink: 0; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--tb-marigold); }
+
+.notification-empty, .notification-error { margin: 6px 2px; font-size: 13px; line-height: 1.5; color: var(--tb-text-muted); }
+.notification-error { color: var(--tb-danger, #B4432F); }
+
+.tb-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
-.notification-bell:hover,
-[data-theme="dark"] .notification-bell:hover {
-  background: var(--tb-surface-hover);
-}
+/* Collapsed sidebar: just the bell */
+.sidebar.collapsed .notification-toggle > span:last-child { display: none; }
+.sidebar.collapsed .notification-toggle { justify-content: center; padding: 0; }
 
-.notification-bell:focus-visible {
-  outline: 3px solid var(--tb-blue);
-  outline-offset: 2px;
-}
-
-
-/* Match notification dropdown to current theme */
-.notification-dropdown,
-[data-theme="dark"] .notification-dropdown {
-  background: var(--tb-surface);
-  border: 1px solid var(--tb-border);
-}
-
-.notification-dropdown h3,
-[data-theme="dark"] .notification-dropdown h3 {
-  color: var(--tb-text);
-}
-
-.notification-empty,
-[data-theme="dark"] .notification-empty {
-  color: var(--tb-text);
+/* Phones: the sidebar is a top menu, so the panel opens below the row */
+@media (max-width: 700px) {
+  .notification-panel { position: static; width: 100%; margin-top: 6px; max-height: 60vh; }
+  .sidebar.collapsed .notification-toggle > span:last-child { display: inline; }
+  .sidebar.collapsed .notification-toggle { justify-content: flex-start; padding: 0 14px; }
 }

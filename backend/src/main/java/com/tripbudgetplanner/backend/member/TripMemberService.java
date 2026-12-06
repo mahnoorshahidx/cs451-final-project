@@ -62,6 +62,14 @@ public class TripMemberService {
         this.clock = clock;
     }
 
+    // Optional so tests that build this service by hand still work
+    private com.tripbudgetplanner.backend.notification.NotificationService notifications;
+
+    @Autowired(required = false)
+    public void setNotificationService(com.tripbudgetplanner.backend.notification.NotificationService notifications) {
+        this.notifications = notifications;
+    }
+
     // Same rule as AuthService and UserService: trim and lowercase
     static String normalizeEmail(String email) {
         return email.trim().toLowerCase();
@@ -155,7 +163,14 @@ public class TripMemberService {
         TripInvitation invitation = new TripInvitation(trip, email, role, userId);
         invitation.setCreatedAt(now);
         String token = startSending(invitation, now);
-        return toOwnerResponse(saveInvitation(invitation), token);
+        TripInvitation saved = saveInvitation(invitation);
+
+        // If they already have an account, it shows up in their notifications too
+        if (email != null && notifications != null) {
+            users.findByEmail(email).ifPresent(recipient ->
+                notifications.notifyInvited(recipient, trip, saved.getId(), inviterName(saved), role.name()));
+        }
+        return toOwnerResponse(saved, token);
     }
 
     // Owner only. Pending invitations for the trip (tokens are never shown here).
@@ -354,6 +369,9 @@ public class TripMemberService {
         } catch (DataIntegrityViolationException e) {
             // Someone added this user at the same moment; the whole accept is rolled back
             throw new SharingConflictException("You're already a member of this trip.");
+        }
+        if (notifications != null) {
+            notifications.notifyJoined(trip, user, invitation.getRole().name());
         }
         return new JoinedTripResponse(trip.getId(), trip.getName(), invitation.getRole().name());
     }

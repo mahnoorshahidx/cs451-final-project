@@ -314,7 +314,7 @@ function Settings() {
             <div className="set-toggle-row">
               <div>
                 <strong>Trip reminders</strong>
-                <span>A heads-up 7 days before each trip.</span>
+                <span>A heads-up in the week before each trip, for trips you own or were invited to.</span>
               </div>
               <label className="set-switch">
                 <input

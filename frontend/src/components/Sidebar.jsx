@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { clearSession } from "../api/client";
 import TripbudgetMark from "./TripbudgetMark";
+import NotificationBell from "./NotificationBell";
 import "../styles/Sidebar.css";
 
 // Grouped by what people do most: their trips first, then money, then planning.
@@ -100,6 +101,8 @@ function Sidebar() {
           <Plus className="sidebar-icon" size={19} strokeWidth={2.4} aria-hidden="true" />
           <span>New trip</span>
         </NavLink>
+
+        <NotificationBell collapsed={collapsed} onNavigate={closeMobileMenu} />
 
         {menuGroups.map(({ label, items }) => {
           const headingId = `sidebar-group-${label.toLowerCase()}`;

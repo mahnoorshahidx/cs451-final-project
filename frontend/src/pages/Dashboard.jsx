@@ -5,7 +5,6 @@ import "../styles/Dashboard.css";
 import "../styles/Home.css";
 import Sidebar from "../components/Sidebar";
 import DashboardTripCard from "../components/DashboardTripCard";
-import NotificationBell from "../components/NotificationBell";
 import BankConnection from "./BankConnection";
 import { listTrips, listSharedTrips, getBudgetOverview } from "../api/api";
 import { getCurrentUser } from "../api/client";
@@ -250,7 +249,6 @@ function Dashboard() {
           </div>
 
           <div className="home-header-actions">
-            <NotificationBell />
             <Link to="/create-trip" className="tb-btn tb-btn-primary">
               <Plus size={18} aria-hidden="true" />
               New trip

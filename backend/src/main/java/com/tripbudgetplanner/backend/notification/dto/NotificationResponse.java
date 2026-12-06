@@ -8,5 +8,8 @@ public record NotificationResponse(
     String type,
     String message,
     boolean isRead,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    // TRIP_REMINDER, TRIP_INVITE or MEMBER_JOINED (type without its per-person suffix)
+    String kind,
+    Long tripId
 ) {}
