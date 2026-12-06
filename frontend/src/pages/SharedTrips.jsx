@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   ArrowLeft, ArrowRight, CalendarDays, Check,
-  CheckCircle2, ClipboardList, Copy, Link2, MapPin,
+  ClipboardList, Copy, Link2, MapPin,
   MessageCircle, Plane, Share2, UserPlus, Wallet,
   Plus, CircleHelp,
 } from "lucide-react";
@@ -33,6 +33,7 @@ import {
 } from "../api/api";
 
 import useDestinationPhoto from "../lib/useDestinationPhoto";
+import { todayIso } from "../lib/formatDate";
 
 import { getCurrentUser } from "../api/client";
 
@@ -424,302 +425,283 @@ function WelcomeScreen({ setView, sharedTrips, onOpenTrip, onInvite, onInvitatio
   );
 }
 
-function InviteLinkPanel({ trip, onInvitationCreated }) {
-  const [role, setRole] = useState("VIEWER");
-  const [inviteType, setInviteType] = useState("LINK");
+// ---------- Share a trip: 1. choose a trip, 2. invite friends ----------
+
+const ROLE_CHOICES = [
+  { value: "EDITOR", title: "Editor", text: "Can add savings and change the budget and itinerary." },
+  { value: "VIEWER", title: "Viewer", text: "Can see the trip, but can't change anything." },
+];
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Step 2: one form for both ways of inviting
+function InviteForm({ trip, onInvitationCreated }) {
+  const [method, setMethod] = useState("EMAIL");
   const [email, setEmail] = useState("");
-  const [inviteLink, setInviteLink] = useState("");
-  const [generating, setGenerating] = useState(false);
-  const [copyState, setCopyState] = useState("idle");
+  const [role, setRole] = useState("EDITOR");
+  const [created, setCreated] = useState(null);   // { link, email }
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
-  async function generateLink() {
-    if (trip.role !== "OWNER" || generating || inviteLink) {
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || trip.role !== "OWNER") return;
+    const address = email.trim();
+    if (method === "EMAIL" && !EMAIL_PATTERN.test(address)) {
+      setError("Enter an email address like friend@example.com.");
       return;
     }
-
-    if (
-      inviteType === "EMAIL" &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-    ) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-
-    setGenerating(true);
+    setBusy(true);
     setError("");
-
     try {
-      const invitation = await createTripInvitation(
-        trip.id,
-        role,
-        inviteType === "EMAIL" ? email.trim() : undefined
-      );
-
-      setInviteLink(
-        window.location.origin + invitation.invitePath
-      );
+      const invitation = await createTripInvitation(trip.id, role, method === "EMAIL" ? address : undefined);
+      setCreated({ link: window.location.origin + invitation.invitePath, email: method === "EMAIL" ? address : null });
+      setCopied(false);
       onInvitationCreated(trip.id);
     } catch (err) {
-      setError(
-        err.message || "Unable to create invitation."
-      );
+      setError(err.message || "Unable to create the invitation.");
     } finally {
-      setGenerating(false);
+      setBusy(false);
     }
   }
 
-  async function copyLink() {
+  async function copy() {
     try {
-      await navigator.clipboard.writeText(inviteLink);
-      setCopyState("copied");
+      await navigator.clipboard.writeText(created.link);
+      setCopied(true);
     } catch {
-      setCopyState("error");
+      setError("Couldn't copy automatically. Select the link and copy it.");
     }
+  }
+
+  function startOver() {
+    setCreated(null);
+    setEmail("");
+    setError("");
+    setCopied(false);
+  }
+
+  if (created) {
+    return (
+      <div className="st-invite-done" role="status">
+        <span className="st-invite-done-icon"><Check size={22} aria-hidden="true" /></span>
+        <h3>{created.email ? `Invitation sent to ${created.email}` : "Your invite link is ready"}</h3>
+        <p className="st-subtle">
+          {created.email
+            ? "It shows up in their account when they sign in with that email. You can also send them this link."
+            : `Send this link to one friend. They join as ${role === "EDITOR" ? "an editor" : "a viewer"}.`}
+        </p>
+        <div className="st-copy-row">
+          <input className="tb-input" value={created.link} readOnly aria-label="Invitation link" onFocus={(e) => e.target.select()} />
+          <button type="button" className="tb-btn tb-btn-primary" onClick={copy}>
+            {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+            {copied ? "Copied" : "Copy link"}
+          </button>
+        </div>
+        {error && <p className="st-error" role="alert">{error}</p>}
+        <button type="button" className="tb-btn tb-btn-outline" onClick={startOver}>
+          <UserPlus size={16} aria-hidden="true" /> Invite someone else
+        </button>
+      </div>
+    );
   }
 
   return (
-    <div className="st-panel st-invite-panel">
-      <div className="st-invite-icon">
-        <Link2 size={24} />
-      </div>
-
-      <p className="st-eyebrow">INVITE YOUR CREW</p>
-
-      <h2>Create an invitation</h2>
-
-      <p className="st-subtle">
-        Invite someone to join {trip.title}.
-        Choose their access permissions below.
-      </p>
-
-      <label htmlFor="invite-type">
-        Invitation method
-      </label>
-
-      <select
-        id="invite-type"
-        value={inviteType}
-        onChange={(event) => {
-          setInviteType(event.target.value);
-          setError("");
-        }}
-        disabled={generating || Boolean(inviteLink)}
-      >
-        <option value="LINK">Shareable link</option>
-        <option value="EMAIL">Email invitation</option>
-      </select>
-
-      {inviteType === "EMAIL" && (
-        <>
-          <label htmlFor="invite-email">
-            Recipient email
+    <form className="st-invite-form" onSubmit={submit} noValidate>
+      <fieldset className="st-segment">
+        <legend>How do you want to invite them?</legend>
+        {[
+          { value: "EMAIL", label: "By email", Icon: MessageCircle },
+          { value: "LINK", label: "With a link", Icon: Link2 },
+        ].map(({ value, label, Icon }) => (
+          <label key={value} className={method === value ? "is-on" : ""}>
+            <input
+              type="radio"
+              name="invite-method"
+              value={value}
+              checked={method === value}
+              onChange={() => { setMethod(value); setError(""); }}
+            />
+            <Icon size={16} aria-hidden="true" /> {label}
           </label>
+        ))}
+      </fieldset>
 
+      {method === "EMAIL" ? (
+        <label className="tb-field">
+          Friend's email
           <input
-            id="invite-email"
+            className="tb-input"
             type="email"
-            value={email}
+            autoComplete="off"
             placeholder="friend@example.com"
-            onChange={(event) => {
-              setEmail(event.target.value);
-              setError("");
-            }}
-            disabled={generating || Boolean(inviteLink)}
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); setError(""); }}
+            aria-describedby="invite-email-hint"
           />
-
-          <p className="st-subtle">
-            The invitation will appear in the recipient's
-            account when they sign in with this email address.
-          </p>
-        </>
-      )}
-
-      <label htmlFor="invite-role">
-        Member permissions
-      </label>
-
-      <select
-        id="invite-role"
-        value={role}
-        onChange={(event) => setRole(event.target.value)}
-        disabled={generating || Boolean(inviteLink)}
-      >
-        <option value="VIEWER">Viewer</option>
-        <option value="EDITOR">Editor</option>
-      </select>
-
-      <p className="st-subtle">
-        {role === "EDITOR"
-          ? "Can view and edit shared trip details."
-          : "Can view shared trip details."}
-      </p>
-
-      {!inviteLink && (
-        <button
-          className="st-button st-button-primary st-button-full"
-          type="button"
-          onClick={generateLink}
-          disabled={generating}
-        >
-          <Link2 size={18} />
-
-          {generating
-            ? "Creating invitation..."
-            : inviteType === "EMAIL"
-              ? "Create email invitation"
-              : "Generate invitation link"}
-        </button>
-      )}
-
-      {inviteLink && (
-        <>
-          {inviteType === "EMAIL" && (
-            <p className="st-subtle" role="status">
-              Invitation created for {email.trim()}.
-              They can accept it from their account or
-              use the link below.
-            </p>
-          )}
-          <div
-            className="st-link-preview"
-            style={{ overflowWrap: "anywhere" }}
-          >
-            {inviteLink}
-          </div>
-
-          <button
-            className="st-button st-button-primary st-button-full"
-            type="button"
-            onClick={copyLink}
-          >
-            {copyState === "copied"
-              ? <Check size={18} />
-              : <Copy size={18} />}
-
-            {copyState === "copied"
-              ? "Invitation copied"
-              : "Copy invitation link"}
-          </button>
-        </>
-      )}
-
-      {copyState === "error" && (
-        <p className="st-error" role="status">
-          Clipboard unavailable. Copy the link manually.
+          <small id="invite-email-hint" className="st-subtle">
+            The invitation appears in their account when they sign in with this email.
+          </small>
+        </label>
+      ) : (
+        <p className="st-subtle st-link-hint">
+          You'll get a link to send any way you like (text, group chat). Each link works for one person.
         </p>
       )}
 
-      {error && (
-        <p className="st-error" role="alert">
-          {error}
-        </p>
-      )}
+      <fieldset className="st-role-cards">
+        <legend>What can they do?</legend>
+        {ROLE_CHOICES.map((choice) => (
+          <label key={choice.value} className={role === choice.value ? "is-on" : ""}>
+            <input
+              type="radio"
+              name="invite-role"
+              value={choice.value}
+              checked={role === choice.value}
+              onChange={() => setRole(choice.value)}
+            />
+            <span>
+              <strong>{choice.title}</strong>
+              <small>{choice.text}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
 
-      <p className="st-disclaimer">
-        Each invitation link can be used once
-        and expires after seven days.
-      </p>
-    </div>
+      {error && <p className="st-error" role="alert">{error}</p>}
+
+      <button type="submit" className="tb-btn tb-btn-accent st-invite-submit" disabled={busy}>
+        {method === "EMAIL" ? <UserPlus size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
+        {busy ? "Creating..." : method === "EMAIL" ? "Send invitation" : "Create invite link"}
+      </button>
+      <p className="st-disclaimer">Invitations work once and expire after 7 days.</p>
+    </form>
   );
 }
 
-function ShareScreen({ trips, selectedTrip, chooseTrip,
-  onBack, tripsLoading, tripsError, onInvitationCreated, }) {
+function ShareSteps({ step, onStep }) {
+  const steps = ["Choose a trip", "Invite friends"];
   return (
-    <section>
+    <ol className="st-steps" aria-label="Sharing steps">
+      {steps.map((label, i) => {
+        const n = i + 1;
+        const state = n < step ? "is-done" : n === step ? "is-current" : "";
+        return (
+          <li key={label} className={state} aria-current={n === step ? "step" : undefined}>
+            {n < step ? (
+              <button type="button" onClick={() => onStep(n)}>
+                <span className="st-step-num"><Check size={14} aria-hidden="true" /></span>
+                {label}
+              </button>
+            ) : (
+              <span className="st-step-label">
+                <span className="st-step-num">{n}</span>
+                {label}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function ShareScreen({ trips, selectedTrip, chosenTripId, chooseTrip, initialStep = 1,
+  onBack, tripsLoading, tripsError, onInvitationCreated, onInvitationCountChanged }) {
+  const [step, setStep] = useState(initialStep === 2 && selectedTrip ? 2 : 1);
+  const [sentCount, setSentCount] = useState(0);   // reloads the pending list after each invite
+  const tripForStep2 = step === 2 ? selectedTrip : null;
+
+  function pick(trip) {
+    chooseTrip(trip.id);
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  return (
+    <section className="st-share">
       <ScreenHeading
-        eyebrow="INVITE YOUR CREW"
-        title="Share an existing trip"
-        description="Choose a trip you've already created, or create a new trip."
-        onBack={onBack}
+        eyebrow="Invite your crew"
+        title="Share a trip"
+        description={step === 1 ? "Pick the trip you want to plan together." : "Invite friends to plan and save with you."}
+        onBack={step === 2 ? () => setStep(1) : onBack}
       />
 
-      <div className="st-share-grid">
-        <div className="st-panel st-select-panel">
-          <h2>Choose a trip</h2>
-          <p className="st-subtle">
-            Select one of your saved trips to share.
-          </p>
+      <ShareSteps step={step} onStep={setStep} />
 
-          <div className="st-pick-list">
-            {tripsLoading && (
-              <p className="st-subtle">Loading your trips...</p>
-            )}
+      {step === 1 && (
+        <div className="st-panel st-step-panel">
+          <h2 className="st-step-title">Which trip?</h2>
 
-            {tripsError && (
-              <p className="st-error" role="alert">
-                Unable to load trips: {tripsError}
-              </p>
-            )}
+          {tripsLoading && <p className="st-subtle" role="status">Loading your trips...</p>}
+          {tripsError && <p className="st-error" role="alert">Unable to load trips: {tripsError}</p>}
 
-            {!tripsLoading && !tripsError && trips.length === 0 && (
-              <p className="st-subtle">
-                You haven't created any trips yet.
-              </p>
-            )}
+          <div className="st-trip-grid">
+            {trips.map((trip) => (
+              <button
+                key={trip.id}
+                type="button"
+                className={`st-trip-choice ${chosenTripId != null && String(chosenTripId) === String(trip.id) ? "is-selected" : ""}`}
+                aria-current={chosenTripId != null && String(chosenTripId) === String(trip.id) ? "true" : undefined}
+                onClick={() => pick(trip)}
+              >
+                <PickThumb destination={trip.destination} />
+                <span className="st-pick-info">
+                  <strong>{trip.name}</strong>
+                  <small>{trip.destination}</small>
+                  <small>
+                    {dateRange(trip)} · {trip.numberOfTravelers} traveler{trip.numberOfTravelers === 1 ? "" : "s"}
+                  </small>
+                </span>
+                <ArrowRight className="st-trip-choice-arrow" size={18} aria-hidden="true" />
+              </button>
+            ))}
 
-            {trips.map((trip) => {
-              const isSelected =
-                String(selectedTrip?.id) === String(trip.id);
-
-              return (
-                <button
-                  key={trip.id}
-                  className={`st-pick ${isSelected ? "is-selected" : ""}`}
-                  type="button"
-                  onClick={() => chooseTrip(trip.id)}
-                  aria-pressed={isSelected}
-                >
-                  <span className="st-pick-icon">
-                    <Plane size={19} />
-                  </span>
-
-                  <span className="st-pick-info">
-                    <strong>{trip.name}</strong>
-                    <small>
-                      {trip.destination} · {trip.numberOfTravelers} travelers
-                    </small>
-                  </span>
-
-                  {isSelected ? (
-                    <CheckCircle2
-                      className="st-pick-check"
-                      size={22}
-                    />
-                  ) : (
-                    <span className="st-radio-ring" />
-                  )}
-                </button>
-              );
-            })}
-
-            {/* Always the last option */}
-            <Link
-              to="/create-trip"
-              className="st-pick"
-              style={{ textDecoration: "none" }}
-            >
-              <span className="st-pick-icon">+</span>
-
+            <Link to="/create-trip" className="st-trip-choice is-new">
+              <span className="st-pick-icon"><Plus size={19} aria-hidden="true" /></span>
               <span className="st-pick-info">
-                <strong>Create Trip</strong>
-                <small>Start planning a new trip</small>
+                <strong>Plan a new trip</strong>
+                <small>Create it first, then come back to share</small>
               </span>
-
-              <ArrowRight size={20} />
+              <ArrowRight className="st-trip-choice-arrow" size={18} aria-hidden="true" />
             </Link>
           </div>
-        </div>
 
-        {selectedTrip && (
-          <InviteLinkPanel
-            key={selectedTrip.id}
-            trip={selectedTrip}
-            onInvitationCreated={onInvitationCreated}
+          {!tripsLoading && !tripsError && trips.length === 0 && (
+            <p className="st-subtle">You don't have any upcoming trips to share yet.</p>
+          )}
+        </div>
+      )}
+
+      {tripForStep2 && (
+        <div className="st-step2">
+          <div className="st-panel st-step-panel">
+            <div className="st-chosen-trip">
+              <PickThumb destination={tripForStep2.destination} />
+              <span className="st-pick-info">
+                <strong>{tripForStep2.name}</strong>
+                <small>{tripForStep2.destination} · {dateRange(tripForStep2)}</small>
+              </span>
+              <button type="button" className="st-text-btn" onClick={() => setStep(1)}>Change</button>
+            </div>
+            <InviteForm
+              key={tripForStep2.id}
+              trip={tripForStep2}
+              onInvitationCreated={(tripId) => {
+                setSentCount((n) => n + 1);
+                onInvitationCreated(tripId);
+              }}
+            />
+          </div>
+
+          <PendingInvitationsPanel
+            key={`pending-${tripForStep2.id}-${sentCount}`}
+            tripId={tripForStep2.id}
+            onCountChanged={(tripId, count) => onInvitationCountChanged?.(tripId, count)}
           />
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -1483,7 +1465,7 @@ export default function SharedTrips() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTripId = searchParams.get("tripId");
 
-  const [screen, setScreen] = useState("welcome");
+  const [screen, setScreen] = useState(searchParams.get("share") ? "share" : "welcome");
 
   const view = requestedTripId ? "detail" : screen;
   // Trips loaded from the existing backend
@@ -1495,7 +1477,11 @@ export default function SharedTrips() {
   const [tripsError, setTripsError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [selectedTripId, setSelectedTripId] = useState(null);
+  // ?share=12 (from a trip card's Share button) opens step 2 for that trip
+  const shareParam = searchParams.get("share");
+  const [selectedTripId, setSelectedTripId] = useState(shareParam);
+  const [shareStep, setShareStep] = useState(shareParam ? 2 : 1);
+  const [shareKey, setShareKey] = useState(0);
 
   // Load owned trips, joined trips and actual trip members
   useEffect(() => {
@@ -1654,9 +1640,10 @@ export default function SharedTrips() {
       (pendingByTrip[String(trip.id)] ?? 0) > 0
   );
 
-  // Only owned trips can be used to invite new members
+  // Only owned trips that haven't ended yet can be used to invite new members
+  const today = todayIso();
   const ownedTrips = availableTrips.filter(
-    (trip) => trip.role === "OWNER"
+    (trip) => trip.role === "OWNER" && !(trip.endDate && trip.endDate < today)
   );
 
   // Only select owned trips for the invitation screen
@@ -1734,7 +1721,7 @@ export default function SharedTrips() {
   function navigate(nextView) {
     setScreen(nextView);
 
-    if (requestedTripId) {
+    if (requestedTripId || searchParams.get("share")) {
       setSearchParams({}, { replace: true });
     }
 
@@ -1771,21 +1758,34 @@ export default function SharedTrips() {
 
         {view === "welcome" && !tripsLoading && !tripsError && (
           <WelcomeScreen
-            setView={navigate}
+            setView={(next) => {
+              if (next === "share") {
+                setSelectedTripId(null);
+                setShareStep(1);
+                setShareKey((k) => k + 1);
+              }
+              navigate(next);
+            }}
             sharedTrips={sharedTrips}
             onOpenTrip={openTrip}
             onInvitationAccepted={handleInvitationAccepted}
             onInvite={(trip) => {
               setSelectedTripId(trip.id);
+              setShareStep(2);
+              setShareKey((k) => k + 1);
               navigate("share");
             }}
           />
         )}
 
-        {view === "share" && (
+        {view === "share" && !tripsLoading && (
           <ShareScreen
+            key={`share-${shareKey}`}
+            initialStep={shareStep}
+            onInvitationCountChanged={handleInvitationCountChanged}
             trips={ownedTrips}
             selectedTrip={selectedTrip}
+            chosenTripId={selectedTripId}
             chooseTrip={setSelectedTripId}
             onBack={() => navigate("welcome")}
             tripsLoading={tripsLoading}
@@ -1835,5 +1835,20 @@ export default function SharedTrips() {
 
       </main>
     </div>
+  );
+}
+
+// The trip's destination photo (Unsplash, through the backend), or a plane until one loads
+function PickThumb({ destination }) {
+  const [photo, clearPhoto] = useDestinationPhoto(destination);
+
+  return (
+    <span className={`st-pick-icon${photo ? " has-photo" : ""}`}>
+      {photo ? (
+        <img src={photo.imageUrl} alt="" loading="lazy" onError={clearPhoto} />
+      ) : (
+        <Plane size={19} />
+      )}
+    </span>
   );
 }

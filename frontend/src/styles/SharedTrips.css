@@ -817,3 +817,83 @@
   justify-self: start;
   margin-top: 6px;
 }
+/* Trip picker: destination photo instead of the plane icon */
+.st-pick-icon.has-photo { overflow: hidden; padding: 0; background: var(--st-soft) !important; }
+.st-pick-icon.has-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ---------- Share a trip: two steps ---------- */
+.st-share { display: flex; flex-direction: column; gap: 20px; max-width: 880px; }
+.st-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.st-steps li { position: relative; padding-top: 10px; border-top: 4px solid var(--st-track); font-size: 14px; font-weight: 700; color: var(--st-muted); }
+.st-steps li.is-current, .st-steps li.is-done { border-top-color: var(--tb-marigold); color: var(--st-ink); }
+.st-steps button, .st-step-label { display: inline-flex; align-items: center; gap: 9px; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.st-steps button { text-decoration: underline; text-underline-offset: 3px; }
+.st-step-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 12px; background: var(--st-track); color: var(--st-ink); }
+.st-steps li.is-current .st-step-num, .st-steps li.is-done .st-step-num { background: var(--tb-marigold); color: #1B2A45; }
+
+.st-step-panel { padding: 26px; display: flex; flex-direction: column; gap: 18px; }
+.st-step-title { margin: 0; font-size: 18px; }
+.st-trip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.st-trip-choice {
+  display: flex; align-items: center; gap: 14px; padding: 14px; min-height: 76px; box-sizing: border-box;
+  border: 1px solid var(--st-divider); border-radius: 16px; background: var(--st-glass); color: var(--st-ink);
+  text-align: left; text-decoration: none; transition: border-color .15s, background .15s, transform .15s;
+}
+.st-trip-choice:hover { border-color: var(--tb-marigold); background: var(--st-hover); transform: translateY(-1px); }
+.st-trip-choice.is-selected { border-color: var(--tb-marigold); }
+.st-trip-choice.is-new { border-style: dashed; }
+.st-trip-choice .st-pick-icon { width: 52px; height: 52px; }
+.st-trip-choice-arrow { margin-left: auto; flex-shrink: 0; color: var(--st-muted); }
+
+.st-step2 { display: grid; gap: 20px; }
+.st-chosen-trip { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--st-divider); }
+.st-text-btn { margin-left: auto; padding: 6px 4px; border: 0; background: none; color: var(--st-accent-2); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+.st-invite-form { display: flex; flex-direction: column; gap: 18px; }
+.st-invite-form legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 700; color: var(--st-ink); }
+.st-invite-form .tb-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; }
+.st-invite-form .tb-field small { font-weight: 400; font-size: 13px; }
+.st-segment { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0; max-width: 420px; }
+.st-segment legend { grid-column: 1 / -1; }
+.st-segment label {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; cursor: pointer;
+  border: 1px solid var(--st-divider); background: var(--st-glass); font-size: 14px; font-weight: 700; color: var(--st-muted);
+}
+.st-segment label:first-of-type { border-radius: 12px 0 0 12px; }
+.st-segment label:last-of-type { border-radius: 0 12px 12px 0; border-left: 0; }
+.st-segment label.is-on { background: var(--tb-navy); border-color: var(--tb-navy); color: #fff; }
+.st-segment input, .st-role-cards input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.st-segment label:has(input:focus-visible), .st-role-cards label:has(input:focus-visible) { outline: 3px solid var(--tb-blue); outline-offset: 2px; }
+.st-role-cards { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.st-role-cards legend { grid-column: 1 / -1; }
+.st-role-cards label {
+  display: flex; gap: 10px; padding: 14px; cursor: pointer; border: 1px solid var(--st-divider); border-radius: 14px;
+  background: var(--st-glass);
+}
+.st-role-cards label::before {
+  content: ""; flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%;
+  border: 2px solid var(--st-divider); box-sizing: border-box;
+}
+.st-role-cards label.is-on { border-color: var(--tb-marigold); box-shadow: 0 0 0 1px var(--tb-marigold) inset; }
+.st-role-cards label.is-on::before { border: 5px solid var(--tb-marigold); }
+.st-role-cards strong { display: block; font-size: 15px; color: var(--st-ink); }
+.st-role-cards small { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--st-muted); }
+.st-link-hint { margin: 0; }
+.st-invite-submit { align-self: flex-start; min-height: 46px; padding: 0 22px; }
+.st-invite-form .st-disclaimer { margin: 0; }
+
+.st-invite-done { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.st-invite-done h3 { margin: 0; font-size: 18px; }
+.st-invite-done p { margin: 0; }
+.st-invite-done-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--tb-sage, #6E8B6A); color: #fff; }
+.st-copy-row { display: flex; gap: 8px; width: 100%; }
+.st-copy-row .tb-input { flex: 1; min-width: 0; font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+
+@media (max-width: 640px) {
+  .st-role-cards { grid-template-columns: 1fr; }
+  .st-copy-row { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) { .st-trip-choice { transition: none; } }
+.st-invite-form .tb-field .tb-input { max-width: 520px; }
+[data-theme="dark"] .st-segment label.is-on { background: var(--tb-marigold); border-color: var(--tb-marigold); color: #1B2A45; }
+[data-theme="dark"] .st-small-pill { color: var(--tb-text); }

@@ -28,6 +28,11 @@ function tripStatus(trip) {
 }
 
 // Photo card for the My Trips page
+// Ended trips can't be shared (the share page only lists upcoming ones)
+function isPastTrip(trip) {
+  return Boolean(trip.endDate) && trip.endDate < new Date().toLocaleDateString("en-CA");
+}
+
 function TripCard({ trip, onDelete }) {
   const [dateFormat, setDateFormat] = useState("MM/DD/YYYY");
   const [photo, clearPhoto] = useDestinationPhoto(trip.destination);
@@ -108,6 +113,11 @@ function TripCard({ trip, onDelete }) {
               className="mytrip-link"
             >
               Edit details
+            </Link>
+          )}
+          {isOwner && !isPastTrip(trip) && (
+            <Link to={`/shared-trips?share=${trip.id}`} className="mytrip-link">
+              Share
             </Link>
           )}
           {isOwner && onDelete && (
