@@ -9,7 +9,8 @@ import { deleteTrip, listTrips, listSharedTrips } from "../api/api";
 import { todayIso } from "../lib/formatDate";
 
 // My Trips (SCRUM-32). Lists all trips from the backend, with edit and delete on each card.
-// Upcoming trips come first (soonest first), past trips after (most recent first).
+// Your upcoming trips first (soonest first), then upcoming trips shared with you,
+// then every past trip at the very bottom (most recent first).
 function MyTrips() {
   const [trips, setTrips] = useState([]);
   const [sharedTrips, setSharedTrips] = useState([]);
@@ -49,20 +50,13 @@ function MyTrips() {
   const upcoming = trips
     .filter((trip) => trip.endDate >= today)
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const past = trips
+  // Upcoming trips shared with you come next; every ended trip (yours or shared) goes last
+  const shared = sharedTrips
+    .filter((trip) => trip.endDate >= today)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const past = [...trips, ...sharedTrips]
     .filter((trip) => trip.endDate < today)
     .sort((a, b) => b.startDate.localeCompare(a.startDate));
-
-  const shared = [...sharedTrips].sort((a, b) => {
-    const aPast = a.endDate < today;
-    const bPast = b.endDate < today;
-
-    if (aPast !== bPast) return aPast ? 1 : -1;
-
-    return aPast
-      ? b.startDate.localeCompare(a.startDate)
-      : a.startDate.localeCompare(b.startDate);
-  });
 
   return (
     <div className="dashboard-page mytrips-page">
@@ -110,19 +104,6 @@ function MyTrips() {
           </section>
         )}
 
-        {past.length > 0 && (
-          <section className="mytrips-group" aria-labelledby="past-heading">
-            <h2 id="past-heading" className="mytrips-group-title">
-              Past owned trips <span>{past.length}</span>
-            </h2>
-            <div className="mytrips-grid">
-              {past.map((trip) => (
-                <TripCard key={trip.id} trip={trip} onDelete={handleDelete} />
-              ))}
-            </div>
-          </section>
-        )}
-
         {shared.length > 0 && (
           <section
             className="mytrips-group"
@@ -139,6 +120,23 @@ function MyTrips() {
             </div>
           </section>
         )}
+        {past.length > 0 && (
+          <section className="mytrips-group" aria-labelledby="past-heading">
+            <h2 id="past-heading" className="mytrips-group-title">
+              Past trips <span>{past.length}</span>
+            </h2>
+            <div className="mytrips-grid">
+              {past.map((trip) => (
+                <TripCard
+                  key={`${trip.role}-${trip.id}`}
+                  trip={trip}
+                  onDelete={trip.role === "OWNER" ? handleDelete : undefined}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
       </main>
     </div>
   );
