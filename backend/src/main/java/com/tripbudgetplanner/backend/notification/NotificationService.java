@@ -141,8 +141,25 @@ public class NotificationService {
         return notificationRepository
                 .findByUserIdOrderByCreatedAtDesc(userId)
                 .stream()
+                .filter(n -> !n.isDismissed())
                 .map(this::toResponse)
                 .toList();
+    }
+
+    // Removes one of the user's notifications from their list
+    @Transactional
+    public void dismiss(Long notificationId, Long userId) {
+        Notification notification = notificationRepository
+                .findByIdAndUserId(notificationId, userId)
+                .orElseThrow(() -> new IllegalArgumentException("Notification not found"));
+        notification.dismiss();
+        notificationRepository.save(notification);
+    }
+
+    // Removes every notification the user has already read
+    @Transactional
+    public void clearRead(Long userId) {
+        notificationRepository.dismissRead(userId);
     }
 
     // Marks every unread notification as read

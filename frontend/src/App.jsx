@@ -21,6 +21,7 @@ import SavingsPlanner from "./pages/SavingsPlanner";
 import BankAccounts from "./pages/BankAccounts";
 import Invite from "./pages/Invite";
 import TravelSearch from "./pages/TravelSearch";
+import Notifications from "./pages/Notifications";
 
 function App() {
 
@@ -116,6 +117,16 @@ function App() {
           element={
             <ProtectedRoute>
               <EditTrip />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Notifications */}
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <Notifications />
             </ProtectedRoute>
           }
         />

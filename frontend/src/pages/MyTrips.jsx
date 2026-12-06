@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import "../styles/Dashboard.css";
 import "../styles/Trips.css";
 import Sidebar from "../components/Sidebar";
+import NotificationBell from "../components/NotificationBell";
 import TripCard from "../components/TripCard";
 import { deleteTrip, listTrips, listSharedTrips } from "../api/api";
 import { todayIso } from "../lib/formatDate";
@@ -74,10 +75,13 @@ function MyTrips() {
             <p>Every trip you're planning, soonest first.</p>
           </div>
 
-          <Link to="/create-trip" className="tb-btn tb-btn-primary">
-            <Plus size={18} aria-hidden="true" />
-            New trip
-          </Link>
+          <div className="mytrips-header-actions">
+            <Link to="/create-trip" className="tb-btn tb-btn-primary">
+              <Plus size={18} aria-hidden="true" />
+              New trip
+            </Link>
+            <NotificationBell />
+          </div>
         </header>
 
         {loading && <p className="trips-message">Loading your trips...</p>}

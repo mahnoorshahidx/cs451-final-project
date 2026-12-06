@@ -44,6 +44,11 @@ public class Notification {
     @Column(nullable = false)
     private boolean isRead = false;
 
+    // Removed by the user. Kept (hidden) rather than deleted so the daily reminder job
+    // doesn't create the same reminder again. Nullable so existing rows read as "not removed".
+    @Column(name = "dismissed")
+    private Boolean dismissed;
+
     // When the notification was created
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
@@ -70,5 +75,8 @@ public class Notification {
     public void setRead(boolean read) { isRead = read; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
+
+    public boolean isDismissed() { return Boolean.TRUE.equals(dismissed); }
+    public void dismiss() { this.dismissed = true; }
 }
 

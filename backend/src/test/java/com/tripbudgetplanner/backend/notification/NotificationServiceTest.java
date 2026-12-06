@@ -134,6 +134,43 @@ class NotificationServiceTest {
         assertEquals("TRIP_REMINDER_7_DAYS", saved.get(0).getType());
     }
 
+    @Test
+    void removedNotificationsAreHiddenAndNotSentAgain() {
+        Trip trip = trip(10L, TODAY.plusDays(3));
+        Notification reminder = new Notification();
+        reminder.setUser(owner);
+        reminder.setTrip(trip);
+        reminder.setType("TRIP_REMINDER_7_DAYS");
+        reminder.setMessage("Your trip to Lisbon, Portugal starts in 3 days!");
+        when(notifications.findByIdAndUserId(7L, 1L)).thenReturn(java.util.Optional.of(reminder));
+        when(notifications.findByUserIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(reminder));
+
+        service.dismiss(7L, 1L);
+
+        assertEquals(true, reminder.isDismissed());
+        assertEquals(0, service.getUserNotifications(1L).size());
+
+        // The row still exists, so tomorrow's reminder run skips it
+        when(notifications.existsByTripIdAndType(10L, "TRIP_REMINDER_7_DAYS")).thenReturn(true);
+        when(trips.findByStartDateBetween(TODAY, TODAY.plusDays(7))).thenReturn(List.of(trip));
+        service.generateTripReminders();
+        verify(notifications, never()).save(org.mockito.ArgumentMatchers.argThat(n -> n != reminder));
+    }
+
+    @Test
+    void youCantRemoveSomeoneElsesNotification() {
+        when(notifications.findByIdAndUserId(7L, 2L)).thenReturn(java.util.Optional.empty());
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> service.dismiss(7L, 2L));
+    }
+
+    @Test
+    void clearingReadNotificationsHidesThem() {
+        service.clearRead(1L);
+
+        verify(notifications).dismissRead(1L);
+    }
+
     // ---------- Helpers ----------
 
     private User user(Long id, String name) {

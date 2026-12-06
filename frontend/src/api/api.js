@@ -170,6 +170,12 @@ export const changePassword = (passwords) =>
 export const getNotifications = () =>
   apiFetch("/api/notifications");
 
+// Removes one notification, or every read one
+export const deleteNotification = (id) =>
+  apiFetch(`/api/notifications/${id}`, { method: "DELETE" });
+export const clearReadNotifications = () =>
+  apiFetch("/api/notifications/read", { method: "DELETE" });
+
 // Marks all of the user's notifications as read
 export const markAllNotificationsAsRead = () =>
   apiFetch("/api/notifications/read-all", { method: "PATCH" });

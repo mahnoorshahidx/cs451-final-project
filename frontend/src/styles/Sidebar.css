@@ -194,6 +194,35 @@
   color: var(--tb-text-muted);
 }
 
+/* ---------- Sidebar link's unread count ---------- */
+
+.sidebar-link { position: relative; }
+
+.sidebar-link .sidebar-count {
+  margin-left: auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--tb-red, #C4483A);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 22px;
+  text-align: center;
+}
+.sidebar.collapsed .sidebar-link .sidebar-count {
+  display: block;
+  position: absolute;
+  margin: 0;
+  transform: translate(10px, -10px);
+  min-width: 18px;
+  height: 18px;
+  line-height: 18px;
+  font-size: 10px;
+}
+
 /* ---------- Collapsed ---------- */
 
 .sidebar.collapsed .sidebar-header {

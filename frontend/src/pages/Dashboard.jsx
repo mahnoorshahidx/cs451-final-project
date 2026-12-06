@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import "../styles/Dashboard.css";
 import "../styles/Home.css";
 import Sidebar from "../components/Sidebar";
+import NotificationBell from "../components/NotificationBell";
 import DashboardTripCard from "../components/DashboardTripCard";
 import BankConnection from "./BankConnection";
 import { listTrips, listSharedTrips, getBudgetOverview } from "../api/api";
@@ -253,6 +254,7 @@ function Dashboard() {
               <Plus size={18} aria-hidden="true" />
               New trip
             </Link>
+            <NotificationBell />
           </div>
         </header>
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
+  Bell,
   CalendarDays,
   ChevronsLeft,
   ChevronsRight,
@@ -19,7 +20,7 @@ import {
 } from "lucide-react";
 import { clearSession } from "../api/client";
 import TripbudgetMark from "./TripbudgetMark";
-import NotificationBell from "./NotificationBell";
+import useNotifications from "../lib/useNotifications";
 import "../styles/Sidebar.css";
 
 // Grouped by what people do most: their trips first, then money, then planning.
@@ -50,6 +51,7 @@ const menuGroups = [
 ];
 
 function Sidebar() {
+  const { unread } = useNotifications();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -102,8 +104,6 @@ function Sidebar() {
           <span>New trip</span>
         </NavLink>
 
-        <NotificationBell collapsed={collapsed} onNavigate={closeMobileMenu} />
-
         {menuGroups.map(({ label, items }) => {
           const headingId = `sidebar-group-${label.toLowerCase()}`;
           return (
@@ -128,6 +128,18 @@ function Sidebar() {
       </nav>
 
       <div className="sidebar-footer">
+        <NavLink
+          to="/notifications"
+          title={unread > 0 ? `Notifications (${unread} unread)` : "Notifications"}
+          aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+          className={linkClass}
+          onClick={closeMobileMenu}
+        >
+          <Bell className="sidebar-icon" size={19} strokeWidth={2} aria-hidden="true" />
+          <span>Notifications</span>
+          {unread > 0 && <b className="sidebar-count" aria-hidden="true">{unread > 9 ? "9+" : unread}</b>}
+        </NavLink>
+
         <NavLink
           to="/bank-connection"
           title="Bank accounts"
