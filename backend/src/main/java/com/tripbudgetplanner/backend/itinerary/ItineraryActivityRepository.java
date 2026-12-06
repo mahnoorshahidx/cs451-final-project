@@ -13,6 +13,10 @@ import org.springframework.data.repository.query.Param;
 public interface ItineraryActivityRepository
         extends JpaRepository<ItineraryActivity, Long> {
 
+    // Every activity on a trip (used when converting the trip to another currency)
+    List<ItineraryActivity> findByTripId(Long tripId);
+
+
     // Find all activities for a trip, ordered by date and time.
     List<ItineraryActivity>
         findByTripIdOrderByActivityDateAscStartTimeAsc(

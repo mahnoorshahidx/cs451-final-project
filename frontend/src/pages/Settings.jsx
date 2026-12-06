@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Sidebar from "../components/Sidebar";
 import {
+  getCurrencies,
   getProfile,
   updateProfile,
   changePassword,
@@ -42,6 +43,20 @@ function Settings() {
 
   // User preferences
   const [currency, setCurrency] = useState("USD");
+  // The supported currencies, so this list matches what trips can use
+  const [currencyOptions, setCurrencyOptions] = useState([
+    { code: "USD", name: "US Dollar" },
+    { code: "EUR", name: "Euro" },
+    { code: "GBP", name: "British Pound" },
+  ]);
+
+  useEffect(() => {
+    getCurrencies()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setCurrencyOptions(list);
+      })
+      .catch(() => {});
+  }, []);
   const [dateFormat, setDateFormat] = useState("MM/DD/YYYY");
   const [appearance, setAppearance] = useState("light");
   const [savingPreferences, setSavingPreferences] = useState(false);
@@ -251,13 +266,24 @@ function Settings() {
 
                 <div className="set-two">
                   <label className="tb-field">
-                    Currency
-                    <select id="currency" className="tb-input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-                      <option value="USD">USD · US Dollar</option>
-                      <option value="EUR">EUR · Euro</option>
-                      <option value="GBP">GBP · British Pound</option>
-                      <option value="MAD">MAD · Moroccan Dirham</option>
+                    Default currency for new trips
+                    <select
+                      id="currency"
+                      className="tb-input"
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value)}
+                      aria-describedby="currency-hint"
+                    >
+                      {!currencyOptions.some((c) => c.code === currency) && (
+                        <option value={currency}>{currency}</option>
+                      )}
+                      {currencyOptions.map((c) => (
+                        <option key={c.code} value={c.code}>{c.code} · {c.name}</option>
+                      ))}
                     </select>
+                    <small id="currency-hint" className="set-hint">
+                      New trips start in this currency. To change an existing trip, use Edit trip.
+                    </small>
                   </label>
                   <label className="tb-field">
                     Date format

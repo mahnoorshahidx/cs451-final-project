@@ -61,6 +61,8 @@ public class SavingsContribution {
     public Long getSavingsGoalId() { return savingsGoalId; }
     public Long getBankAccountId() { return bankAccountId; }
     public BigDecimal getAmount() { return amount; }
+    // Only for converting a trip to another currency
+    public void setAmount(BigDecimal amount) { this.amount = amount; }
     public LocalDate getTransactionDate() { return transactionDate; }
     public String getDescription() { return description; }
     public Long getCreatedByUserId() { return createdByUserId; }

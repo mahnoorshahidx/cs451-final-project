@@ -991,3 +991,22 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Trip currency, chosen on the budget step */
+.wizard-currency { margin: 0 0 22px; }
+.wizard-currency-select {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--wz-line);
+  border-radius: 14px;
+  background: var(--tb-surface);
+  color: var(--wz-ink);
+  font: 600 15px var(--tb-font-body);
+  cursor: pointer;
+}
+.wizard-currency-select:focus-visible { outline: 3px solid var(--tb-blue); outline-offset: 2px; }
+.wizard-currency .wizard-hint { margin-top: 8px; max-width: 520px; }
+.wizard-money-code { color: var(--wz-muted); font: 600 13px var(--tb-font-body); }

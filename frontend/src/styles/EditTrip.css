@@ -310,3 +310,6 @@
 /* "Saved" state of the summary button: calm sage instead of a faded marigold */
 .et-summary .et-primary:disabled { opacity: 1; background: rgba(108, 133, 105, 0.35); color: #DCE5D7; }
 [data-theme="dark"] .et-category[data-category="Flights"] .et-cat-icon { color: #213253; }
+
+/* Small helper line under a field */
+.et-hint { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.45; color: var(--tb-text-muted); }

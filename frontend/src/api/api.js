@@ -369,3 +369,6 @@ export const getReturnFlights = (tripId, itemId) =>
 // Your own jar on a shared trip: { targetAmount (null = equal share), plannedMonthlyContribution }
 export const saveMyJar = (tripId, jar) =>
   apiFetch(`/api/trips/${tripId}/savings/my-jar`, { method: "PUT", body: jar });
+// Switch a trip to another currency; the backend converts all of its amounts (owner only)
+export const changeTripCurrency = (tripId, currency) =>
+  apiFetch(`/api/trips/${tripId}/currency`, { method: "PUT", body: { currency } });

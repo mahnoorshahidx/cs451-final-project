@@ -704,6 +704,29 @@ useEffect(() => {
                 We've estimated a budget from your trip so far. Use it as-is, or set your own ceiling.
               </p>
 
+              {/* The trip's currency: starts on the default from Settings, easy to change here */}
+              <div className="wizard-currency">
+                <label className="wizard-label" htmlFor="tripCurrency">Trip currency</label>
+                <select
+                  id="tripCurrency"
+                  className="wizard-currency-select"
+                  value={form.currency}
+                  onChange={(e) => update("currency", e.target.value)}
+                  aria-describedby="tripCurrencyHint"
+                >
+                  {currencies.length === 0 && <option value="USD">USD · US Dollar</option>}
+                  {currencies.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} · {c.name}
+                    </option>
+                  ))}
+                </select>
+                <p id="tripCurrencyHint" className="wizard-hint">
+                  Everything for this trip (budget, savings, expenses) uses this currency. You can switch it later
+                  in Edit trip, and amounts are converted for you.
+                </p>
+              </div>
+
               <div className="wizard-rec" aria-live="polite">
                 {budgetLoading ? (
                   <p className="wizard-rec-loading">Estimating your trip costs…</p>
@@ -766,20 +789,7 @@ useEffect(() => {
                   value={form.totalBudget}
                   onChange={(e) => setTotal(e.target.value, false)}
                 />
-                <select
-                  aria-label="Currency"
-                  value={form.currency}
-                  onChange={(e) => update("currency", e.target.value)}
-                >
-                  {currencies.length === 0 && (
-                    <option value="USD">USD</option>
-                  )}
-                  {currencies.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code}
-                    </option>
-                  ))}
-                </select>
+                <span className="wizard-money-code" aria-hidden="true">{form.currency}</span>
               </div>
 
               {currencyError && (

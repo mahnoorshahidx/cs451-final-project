@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, BedDouble, Check, Plane, Sparkles, Ticket, TramFront, UtensilsCrossed, Wallet } from "lucide-react";
 import Sidebar from "../components/Sidebar";
+import ConfirmDialog from "../components/ConfirmDialog";
 import "../styles/Dashboard.css";
 import "../styles/EditTrip.css";
 import {
@@ -13,7 +14,7 @@ import {
   recommendBudget,
   saveBudget,
   updateTrip,
-  convertCurrency,
+  changeTripCurrency,
 } from "../api/api";
 import { BUDGET_CATEGORIES, scaleAllocations } from "../lib/budgetSuggestions";
 import { canEditTrip, canDeleteTrip } from "../lib/tripPermissions";
@@ -113,6 +114,7 @@ function EditTrip() {
   const [currencies, setCurrencies] = useState([]);
   const [currencyError, setCurrencyError] = useState("");
   const [convertingCurrency, setConvertingCurrency] = useState(false);
+  const [pendingCurrency, setPendingCurrency] = useState(null);
 
   const [details, setDetails] = useState(null);
   const [savedDetails, setSavedDetails] = useState("");
@@ -257,51 +259,44 @@ function EditTrip() {
     setNotice("");
   }
 
-async function changeCurrency(newCurrency) {
-  if (newCurrency === budget.currency || convertingCurrency) return;
-
-  setConvertingCurrency(true);
-  setError("");
-  setNotice("");
-
-  try {
-    const convert = async (amount) => {
-      if (!amount) return amount;
-
-      const result = await convertCurrency(
-        budget.currency,
-        newCurrency,
-        Number(amount)
-      );
-
-      return result.convertedAmount;
-    };
-
-    const totalBudget = await convert(budget.totalBudget);
-
-    const allocations = Object.fromEntries(
-      await Promise.all(
-        Object.entries(budget.allocations).map(
-          async ([category, amount]) => [
-            category,
-            await convert(amount),
-          ]
-        )
-      )
-    );
-
-    setBudget((b) => ({
-      ...b,
-      currency: newCurrency,
-      totalBudget,
-      allocations,
-    }));
-  } catch (err) {
-    setError(err.message || "Could not convert currency.");
-  } finally {
-    setConvertingCurrency(false);
+  // Switch the whole trip to another currency (owner only). The backend converts the budget,
+  // savings, expenses and itinerary costs at today's exchange rate, then we reload.
+  function requestCurrency(code) {
+    if (!code || code === trip.currency) return;
+    if (anyDirty) {
+      setError("Save or discard your changes before switching the trip's currency.");
+      return;
+    }
+    setError("");
+    setNotice("");
+    setPendingCurrency(code);
   }
-}
+
+  async function confirmCurrency() {
+    const code = pendingCurrency;
+    setConvertingCurrency(true);
+    try {
+      const result = await changeTripCurrency(tripId, code);
+      const [t, b] = await Promise.all([getTrip(tripId), getBudget(tripId)]);
+      const d = detailsFromTrip(t);
+      const bf = budgetFromSaved(b, t.currency);
+      setTrip(t);
+      setDetails(d);
+      setSavedDetails(snapshot(d));
+      setBudget(bf);
+      setSavedBudget(snapshot(bf));
+      setPendingCurrency(null);
+      setNotice(
+        `Switched to ${code}. Your budget, savings, expenses and itinerary costs were converted.`
+        + (result?.notice ? ` ${result.notice}` : "")
+      );
+    } catch (err) {
+      setPendingCurrency(null);
+      setError(err.message || "Couldn't switch the currency.");
+    } finally {
+      setConvertingCurrency(false);
+    }
+  }
 
   function updateAllocation(category, value) {
     setBudget((b) => ({ ...b, allocations: { ...b.allocations, [category]: value } }));
@@ -545,8 +540,9 @@ async function changeCurrency(newCurrency) {
                 <select
                   id="currency"
                   value={budget.currency}
-                  onChange={(e) => changeCurrency(e.target.value)}
-                  disabled={convertingCurrency || Boolean(busy)}
+                  onChange={(e) => requestCurrency(e.target.value)}
+                  disabled={convertingCurrency || Boolean(busy) || !canDeleteTrip(trip)}
+                  title={canDeleteTrip(trip) ? undefined : "Only the trip owner can change the currency"}
                 >
                     {!currencies.some((c) => c.code === budget.currency) && (
                       <option value={budget.currency}>{budget.currency}</option>
@@ -557,6 +553,7 @@ async function changeCurrency(newCurrency) {
                       </option>
                     ))}
                   </select>
+                  <small className="et-hint">Switches the whole trip and converts its amounts.</small>
                   {currencyError && (
                     <p className="et-error" role="alert">{currencyError}</p>
                   )}
@@ -687,6 +684,30 @@ async function changeCurrency(newCurrency) {
                 />
               </div>
               <div className="et-field">
+                <label htmlFor="tripCurrency">Trip currency</label>
+                <select
+                  id="tripCurrency"
+                  value={trip.currency}
+                  onChange={(e) => requestCurrency(e.target.value)}
+                  disabled={convertingCurrency || Boolean(busy) || !canDeleteTrip(trip)}
+                  aria-describedby="tripCurrencyHint"
+                >
+                  {!currencies.some((c) => c.code === trip.currency) && (
+                    <option value={trip.currency}>{trip.currency}</option>
+                  )}
+                  {currencies.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} · {c.name}
+                    </option>
+                  ))}
+                </select>
+                <small id="tripCurrencyHint" className="et-hint">
+                  {canDeleteTrip(trip)
+                    ? "Changing it converts the budget, savings, expenses and itinerary costs."
+                    : "Only the trip owner can change the currency."}
+                </small>
+              </div>
+              <div className="et-field">
                 <label htmlFor="travelers">Travelers</label>
                 <input
                   id="travelers"
@@ -720,6 +741,27 @@ async function changeCurrency(newCurrency) {
               </div>
             </div>
           </form>
+        )}
+
+        {pendingCurrency && (
+          <ConfirmDialog
+            title={`Switch ${trip.name} to ${pendingCurrency}?`}
+            busy={convertingCurrency}
+            onCancel={() => setPendingCurrency(null)}
+            actions={[
+              {
+                label: convertingCurrency ? "Converting…" : `Convert to ${pendingCurrency}`,
+                tone: "primary",
+                onClick: confirmCurrency,
+              },
+            ]}
+          >
+            <p>
+              Everything on this trip moves from {trip.currency} to {pendingCurrency}: the budget and its
+              categories, savings goal and contributions, expenses and itinerary costs. They're converted at
+              today's exchange rate, so switching back later may not land on exactly the same numbers.
+            </p>
+          </ConfirmDialog>
         )}
       </main>
       </div>
